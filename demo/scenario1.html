@@ -32,6 +32,15 @@
       }
       .toolbar button[data-active="true"] { background: #1f6feb; border-color: #1f6feb; }
       .toolbar a { color: #7dd3fc; }
+      /* Tweakpane positions itself fixed by default; let the host div own placement instead. */
+      #pane {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 10;
+        width: min(280px, calc(100vw - 24px));
+      }
+      #pane .tp-dfwv { position: static !important; width: 100% !important; }
     </style>
   </head>
   <body>

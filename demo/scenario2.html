@@ -3,19 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Scenario 2 — Runtime (Live / Baked)</title>
+    <title>Scenario 2 — Runtime (Dynamic / Static)</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
       #app { position: fixed; inset: 0; }
-      .toolbar {
+      .hud {
         position: fixed;
         top: 12px;
         left: 12px;
         z-index: 10;
         display: flex;
-        gap: 8px;
+        gap: 10px;
         align-items: center;
-        flex-wrap: wrap;
         padding: 8px 10px;
         border-radius: 8px;
         background: rgba(13, 17, 23, 0.85);
@@ -23,38 +22,27 @@
         font-family: system-ui, sans-serif;
         font-size: 12px;
       }
-      .toolbar button {
-        background: #21262d;
-        color: #e6edf3;
-        border: 1px solid #30363d;
-        border-radius: 6px;
-        padding: 4px 10px;
-        cursor: pointer;
-      }
-      .toolbar button[data-active="true"] { background: #1f6feb; border-color: #1f6feb; }
-      .toolbar .sep { width: 1px; height: 18px; background: #30363d; }
-      .toolbar a { color: #7dd3fc; }
+      .hud a { color: #7dd3fc; }
       #status { color: #f0b429; min-width: 6rem; }
+      /* Tweakpane positions itself fixed by default; let the host div own placement instead. */
+      #pane {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 10;
+        width: min(300px, calc(100vw - 24px));
+      }
+      #pane .tp-dfwv { position: static !important; width: 100% !important; }
     </style>
   </head>
   <body>
-    <div class="toolbar">
-      <button id="mode-live" data-active="true" type="button">Live</button>
-      <button id="mode-baked" type="button">Baked</button>
-      <span class="sep"></span>
-      <button id="geo-sphere" data-active="true" type="button">Sphere</button>
-      <button id="geo-box" type="button">Box</button>
-      <span class="sep"></span>
-      <label>FOV <input id="fov" type="range" min="20" max="110" step="1" value="70" /></label>
-      <span id="fov-value">70°</span>
-      <span class="sep"></span>
-      <button id="open" type="button">Open bundle folder…</button>
-      <button id="open-zip" type="button">Open .zip…</button>
-      <input id="zip-input" type="file" accept=".zip,application/zip" hidden />
-      <span id="status"></span>
+    <div class="hud">
       <a href="/index.html">← demos</a>
+      <span id="status"></span>
     </div>
+    <input id="zip-input" type="file" accept=".zip,application/zip" hidden />
     <div id="app"></div>
+    <div id="pane"></div>
     <script type="module" src="/src/scenario2.ts"></script>
   </body>
 </html>

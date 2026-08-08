@@ -1,38 +1,43 @@
-// Scenario 2: load an editor project bundle (manifest.json + hashed assets) and
-// render it with the runtime package in isolation. Live = original layers via the
-// Skybox material; Baked = the whole manifest flattened to one equirect texture.
+// Scenario 2: the runtime's two render modes, side by side in one page.
+//
+// Dynamic = the live layer composition (cloud raymarch + a screen-space star pass every frame).
+// Static  = the whole composition GPU-baked once into an equirect texture; nothing touches the
+//           skybox per frame afterwards.
+//
+// IMPORTANT: there is exactly ONE Skybox for the lifetime of the page. Switching modes must be an
+// in-place material swap — tearing down and rebuilding the mesh would hide the very thing this demo
+// is meant to show (and would make the leak/identity checks meaningless).
 import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   Skybox,
-  createBakedSkyboxTexture,
   loadBundleFromDirectory,
   loadBundleFromUrl,
   loadBundleFromZip,
   loadSkyboxImageTextures,
-  rehydrateImagePixels,
   type Bundle,
   type LoadProgress,
+  type SkyboxCoverageParams,
+  type SkyboxManifestV2,
+  type SkyboxStaticBakeQuality,
 } from "skybox-studio-runtime";
-// Enable starfield generation: importing this entry registers the GPU bake-service factory + CPU
-// sampler so loaded bundles that contain a starfield layer render (it's split out of the core so
-// consumers that never use starfields don't pay for it).
+// Enables starfield generation: registers the GPU bake-service factory + CPU sampler. Split out of
+// the core so consumers that never use starfields don't pay for it.
 import "skybox-studio-runtime/starfield";
 
-const BAKE_WIDTH = 1024;
-const BUNDLE_BASE = new URL("sample-project/", window.location.href).href;
+import { createNightSkyManifest } from "./sample-scene";
+import { createScenarioPane, type PaneState } from "./scenario2-pane";
+
+// Bundle-backed scenes: a folder under public/ holding a manifest.json (plus hashed assets, if any).
+const BUNDLE_PATHS: Record<string, string> = {
+  bundle: "sample-project/",
+  "moonlit-night": "moonlit-night/",
+};
 
 const app = document.getElementById("app") as HTMLDivElement;
-const liveButton = document.getElementById("mode-live") as HTMLButtonElement;
-const bakedButton = document.getElementById("mode-baked") as HTMLButtonElement;
-const sphereButton = document.getElementById("geo-sphere") as HTMLButtonElement;
-const boxButton = document.getElementById("geo-box") as HTMLButtonElement;
-const openButton = document.getElementById("open") as HTMLButtonElement;
-const openZipButton = document.getElementById("open-zip") as HTMLButtonElement;
-const zipInput = document.getElementById("zip-input") as HTMLInputElement;
+const paneHost = document.getElementById("pane") as HTMLDivElement;
 const statusEl = document.getElementById("status") as HTMLSpanElement;
-const fovInput = document.getElementById("fov") as HTMLInputElement;
-const fovValue = document.getElementById("fov-value") as HTMLSpanElement;
+const zipInput = document.getElementById("zip-input") as HTMLInputElement;
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
 
@@ -44,17 +49,14 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
 camera.position.set(0, 0, 1);
 
-// Standard three.js OrbitControls, set up for looking around from inside the skybox.
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0, 0);
 controls.enablePan = false;
 controls.enableZoom = false; // scroll rotates instead of zooming (see wheel handler below)
 controls.rotateSpeed = -0.4; // invert so dragging feels like grabbing the sky from inside
-controls.minPolarAngle = 0.01; // keep just shy of the poles to avoid flipping over the top
+controls.minPolarAngle = 0.01;
 controls.maxPolarAngle = Math.PI - 0.01;
 
-// Scroll rotates both axes: horizontal delta → azimuth, vertical delta → polar.
-// rotateLeft/rotateUp are OrbitControls' public programmatic-rotation API (each calls update()).
 renderer.domElement.addEventListener(
   "wheel",
   (event) => {
@@ -65,32 +67,42 @@ renderer.domElement.addEventListener(
     controls.rotateLeft(event.deltaX * rotateSpeed);
     controls.rotateUp(event.deltaY * rotateSpeed);
   },
-  { passive: false }
+  { passive: false },
 );
 
+const state: PaneState = {
+  coveragePreset: "full",
+  dpr: Math.min(3, window.devicePixelRatio),
+  fov: 70,
+  geometry: "sphere",
+  hdr: false,
+  mode: "dynamic",
+  quality: "medium",
+  source: "moonlit-night",
+};
+
+// NOTE: `setRenderer` is deliberately NOT called here. It creates the starfield and moon GPU bake
+// services, which probe `renderer.backend.device` — and that does not exist until `renderer.init()`
+// resolves. Wiring it up too early silently yields a sky with no stars and no moon.
+const skybox = new Skybox();
 let bundle: Bundle | null = null;
-let skybox: Skybox | null = null;
-let mode: "live" | "baked" = "live";
-let geometry: "box" | "sphere" = "sphere";
+let startTime = performance.now();
+
+scene.add(skybox);
 
 function setStatus(message: string) {
   statusEl.textContent = message;
 }
 
-// renderHeight is the LOGICAL (CSS) viewport height — not multiplied by devicePixelRatio — so star
-// size stays constant in apparent (CSS) pixels across high-DPI displays.
-function applyStarGlintViewport(target: Skybox) {
-  target.setStarGlintViewport({
+// `renderHeight` stays LOGICAL (CSS) pixels — that is the runtime's contract, and it is what keeps
+// star cores a constant apparent size across displays. Device pixels enter separately, because the
+// static bake needs the real drawing-buffer resolution to size its texture.
+function applyViewport() {
+  skybox.setViewport({
+    devicePixelRatio: renderer.getPixelRatio(),
     renderHeight: window.innerHeight,
     verticalFovRadians: THREE.MathUtils.degToRad(camera.fov),
   });
-}
-
-function syncButtons() {
-  liveButton.dataset.active = String(mode === "live");
-  bakedButton.dataset.active = String(mode === "baked");
-  sphereButton.dataset.active = String(geometry === "sphere");
-  boxButton.dataset.active = String(geometry === "box");
 }
 
 function reportProgress(event: LoadProgress) {
@@ -99,123 +111,118 @@ function reportProgress(event: LoadProgress) {
   }
 }
 
-async function loadImageTextures(current: Bundle): Promise<Record<string, THREE.Texture>> {
-  // Reuse the runtime loader (wraps THREE.TextureLoader) so progress is reported for every source.
-  const textures = await loadSkyboxImageTextures(current, { onProgress: reportProgress });
+async function applyManifest(manifest: SkyboxManifestV2, current: Bundle | null) {
+  skybox.fromManifest(manifest).setGeometry({ type: state.geometry }).load();
 
-  return Object.fromEntries(textures) as Record<string, THREE.Texture>;
-}
+  if (current) {
+    const textures = await loadSkyboxImageTextures(current, { onProgress: reportProgress });
 
-function disposeSkybox() {
-  if (skybox) {
-    scene.remove(skybox);
-    skybox.dispose();
-    skybox = null;
-  }
-}
-
-async function rebuild() {
-  if (!bundle) {
-    return;
+    skybox.setImageTextures(Object.fromEntries(textures) as Record<string, THREE.Texture>);
   }
 
-  setStatus(mode === "baked" ? "Baking…" : "");
-  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-  disposeSkybox();
-
-  if (mode === "live") {
-    const next = new Skybox()
-      .setRenderer(renderer)
-      .fromManifest(bundle.manifest)
-      .setGeometry({ type: geometry })
-      .setRenderMode("auto");
-
-    next.load();
-    next.setImageTextures(await loadImageTextures(bundle));
-    // Size starfield stars to a fixed logical-pixel size for this viewport (vertical FOV + logical
-    // height) so they match the editor's design instead of scaling with this demo's FOV/DPR.
-    applyStarGlintViewport(next);
-    scene.add(next);
-    skybox = next;
-  } else {
-    const rehydrated = await rehydrateImagePixels(bundle);
-    const texture = createBakedSkyboxTexture(rehydrated, { width: BAKE_WIDTH });
-    const next = new Skybox()
-      .setRenderer(renderer)
-      .fromManifest(bundle.manifest)
-      .setGeometry({ type: geometry })
-      .setRenderMode("baked-texture");
-
-    next.load();
-    next.setBakedTexture(texture);
-    scene.add(next);
-    skybox = next;
-  }
-
+  applyViewport();
+  startTime = performance.now();
   setStatus("");
 }
 
-liveButton.addEventListener("click", () => {
-  mode = "live";
-  syncButtons();
-  void rebuild();
-});
+async function loadSource(source: PaneState["source"]) {
+  if (source === "night-sky") {
+    bundle?.dispose();
+    bundle = null;
+    await applyManifest(createNightSkyManifest(), null);
 
-bakedButton.addEventListener("click", () => {
-  mode = "baked";
-  syncButtons();
-  void rebuild();
-});
-
-sphereButton.addEventListener("click", () => {
-  geometry = "sphere";
-  syncButtons();
-  void rebuild();
-});
-
-boxButton.addEventListener("click", () => {
-  geometry = "box";
-  syncButtons();
-  void rebuild();
-});
-
-// FOV selector: re-applies the star-glint viewport so stars hold a constant on-screen pixel size as
-// the FOV changes (instead of growing when you narrow the FOV) — the point of setStarGlintViewport.
-fovInput.addEventListener("input", () => {
-  camera.fov = Number(fovInput.value);
-  camera.updateProjectionMatrix();
-  fovValue.textContent = `${Math.round(camera.fov)}°`;
-
-  if (skybox) {
-    applyStarGlintViewport(skybox);
-  }
-});
-
-openButton.addEventListener("click", async () => {
-  const picker = (window as unknown as { showDirectoryPicker?: () => Promise<unknown> })
-    .showDirectoryPicker;
-
-  if (!picker) {
-    setStatus("Folder picker unavailable in this browser.");
     return;
   }
 
   try {
-    const directory = (await picker()) as Parameters<typeof loadBundleFromDirectory>[0];
-
-    bundle = await loadBundleFromDirectory(directory);
-    geometry = bundle.manifest.geometry?.type ?? "sphere";
-    syncButtons();
-    await rebuild();
+    setStatus("Loading bundle…");
+    bundle?.dispose();
+    bundle = await loadBundleFromUrl(new URL(BUNDLE_PATHS[source], window.location.href).href);
+    state.geometry = bundle.manifest.geometry?.type ?? "sphere";
+    await applyManifest(bundle.manifest as SkyboxManifestV2, bundle);
+    pane.sync();
   } catch (error) {
-    if ((error as { name?: string }).name !== "AbortError") {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
+    setStatus(error instanceof Error ? error.message : String(error));
   }
+}
+
+const pane = createScenarioPane({
+  callbacks: {
+    onCoverageChange: (coverage: SkyboxCoverageParams | null) => {
+      skybox.setStaticCoverage(coverage);
+    },
+    onDprChange: (dpr) => {
+      renderer.setPixelRatio(dpr);
+      resize();
+    },
+    onFovChange: (fov) => {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      applyViewport();
+    },
+    onGeometryChange: (geometry) => {
+      skybox.setGeometry({ type: geometry });
+    },
+    onHdrChange: (hdr) => {
+      skybox.setStaticHdr(hdr);
+    },
+    onModeChange: (mode) => {
+      skybox.setRenderMode(mode);
+      setStatus(mode === "static" ? "Baking…" : "");
+    },
+    onOpenFolder: async () => {
+      const picker = (window as unknown as { showDirectoryPicker?: () => Promise<unknown> })
+        .showDirectoryPicker;
+
+      if (!picker) {
+        setStatus("Folder picker unavailable in this browser.");
+
+        return;
+      }
+
+      try {
+        const directory = (await picker()) as Parameters<typeof loadBundleFromDirectory>[0];
+
+        bundle?.dispose();
+        bundle = await loadBundleFromDirectory(directory);
+        state.geometry = bundle.manifest.geometry?.type ?? "sphere";
+        await applyManifest(bundle.manifest as SkyboxManifestV2, bundle);
+      } catch (error) {
+        if ((error as { name?: string }).name !== "AbortError") {
+          setStatus(error instanceof Error ? error.message : String(error));
+        }
+      }
+    },
+    onOpenZip: () => zipInput.click(),
+    onQualityChange: (quality: SkyboxStaticBakeQuality) => {
+      skybox.setStaticQuality(quality);
+    },
+    onSourceChange: (source) => {
+      void loadSource(source);
+    },
+  },
+  container: paneHost,
+  getInfo: () => skybox.getStaticBakeInfo(),
+  isAnimated: () => skybox.isAnimated(),
+  state,
 });
 
-openZipButton.addEventListener("click", () => {
-  zipInput.click();
+// Readouts update when a bake lands or the animation state flips — never per frame.
+skybox.addEventListener("staticbakechange" as never, () => {
+  setStatus("");
+
+  const info = skybox.getStaticBakeInfo();
+
+  if (info) {
+    pane.showEffectiveCoverage(info.coverage);
+  }
+
+  pane.refreshReadouts();
+});
+skybox.addEventListener("staticbakeerror" as never, (event) => {
+  const error = (event as unknown as { error?: unknown }).error;
+
+  setStatus(error instanceof Error ? error.message : String(error));
 });
 
 zipInput.addEventListener("change", async () => {
@@ -229,9 +236,8 @@ zipInput.addEventListener("change", async () => {
     setStatus("Unzipping…");
     bundle?.dispose();
     bundle = await loadBundleFromZip(file);
-    geometry = bundle.manifest.geometry?.type ?? "sphere";
-    syncButtons();
-    await rebuild();
+    state.geometry = bundle.manifest.geometry?.type ?? "sphere";
+    await applyManifest(bundle.manifest as SkyboxManifestV2, bundle);
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error));
   } finally {
@@ -246,42 +252,104 @@ function resize() {
   renderer.setSize(width, height);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-
-  if (skybox) {
-    applyStarGlintViewport(skybox);
-  }
+  applyViewport();
 }
 
 window.addEventListener("resize", resize);
 
 function tick() {
+  pane.stats.begin();
   controls.update();
-  // Keep the skydome centered on the camera so it always surrounds us — OrbitControls orbits the
-  // camera at a radius around the origin, which would otherwise leave it sitting on/outside the
-  // unit-sphere dome (rendering it as a ball with black corners).
-  skybox?.position.copy(camera.position);
+  // Keep the dome centered on the camera: OrbitControls orbits at a radius around the origin, which
+  // would otherwise leave the camera sitting on or outside the unit sphere.
+  skybox.position.copy(camera.position);
+
+  // Ask the runtime rather than inspecting the manifest. In static mode this is false and `update`
+  // would be a no-op anyway — a real host would also stop its rAF loop entirely here.
+  if (skybox.isAnimated()) {
+    skybox.update((performance.now() - startTime) / 1000);
+  }
+
   renderer.render(scene, camera);
+  serviceCapture();
+  pane.stats.end();
+
+  const now = performance.now();
+
+  if (lastFrameAt) {
+    frameDurations.push(now - lastFrameAt);
+  }
+
+  lastFrameAt = now;
   requestAnimationFrame(tick);
+}
+
+// Handle for automated verification: pin the camera, capture frames inside the rAF callback (a
+// WebGPU canvas has no preserveDrawingBuffer, so any capture outside that window is undefined), and
+// read frame timings.
+const frameDurations: number[] = [];
+let captureRequest: ((data: ImageData) => void) | null = null;
+let lastFrameAt = 0;
+
+(window as unknown as { __demo: unknown }).__demo = {
+  camera,
+  capture: () =>
+    new Promise<ImageData>((resolve) => {
+      captureRequest = resolve;
+    }),
+  controls,
+  frameStats: () => {
+    const sorted = [...frameDurations].sort((a, b) => a - b);
+
+    return {
+      count: sorted.length,
+      p50: sorted[Math.floor(sorted.length * 0.5)] ?? 0,
+      p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+    };
+  },
+  info: () => skybox.getStaticBakeInfo(),
+  renderer,
+  resetFrameStats: () => {
+    frameDurations.length = 0;
+  },
+  scene,
+  setMode: (mode: "dynamic" | "static") => {
+    state.mode = mode;
+    skybox.setRenderMode(mode);
+    pane.sync();
+  },
+  skybox,
+};
+
+function serviceCapture() {
+  if (!captureRequest) {
+    return;
+  }
+
+  const source = renderer.domElement;
+  const canvas = document.createElement("canvas");
+
+  canvas.width = source.width;
+  canvas.height = source.height;
+
+  const context = canvas.getContext("2d")!;
+
+  context.drawImage(source, 0, 0);
+
+  const resolve = captureRequest;
+
+  captureRequest = null;
+  resolve(context.getImageData(0, 0, canvas.width, canvas.height));
 }
 
 async function main() {
   await renderer.init();
+  // Only now does the backend exist, so the starfield/moon bake services can be created.
+  skybox.setRenderer(renderer);
+  renderer.setPixelRatio(state.dpr);
   resize();
-  syncButtons();
   requestAnimationFrame(tick);
-
-  try {
-    bundle = await loadBundleFromUrl(BUNDLE_BASE);
-    geometry = bundle.manifest.geometry?.type ?? "sphere";
-    syncButtons();
-    await rebuild();
-  } catch (error) {
-    setStatus(
-      error instanceof Error
-        ? `${error.message} Use "Open bundle folder" to load an exported project.`
-        : String(error)
-    );
-  }
+  await loadSource(state.source);
 }
 
 void main();

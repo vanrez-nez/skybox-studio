@@ -4,6 +4,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
+import { Pane } from "tweakpane";
+
+import { StatsPanePluginBundle, type StatsBladeApi } from "./tweak-pane/stats-blade";
 
 type SkyMode = "cube" | "dome";
 
@@ -143,7 +146,19 @@ window.addEventListener("resize", resize);
 resize();
 applyMode();
 
+// Same FPS/MS/MB blade as scenario 2, so the two scenarios are directly comparable.
+const paneHost = document.createElement("div");
+paneHost.id = "pane";
+document.body.appendChild(paneHost);
+
+const pane = new Pane({ container: paneHost, title: "Stats" });
+pane.registerPlugin(StatsPanePluginBundle);
+const stats = pane.addBlade({ view: "stats" }) as StatsBladeApi;
+stats.setRenderer("WebGL");
+
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
+  // `update()` is the single-call form (end-then-begin): setAnimationLoop gives no pre-frame hook.
+  stats.update();
 });

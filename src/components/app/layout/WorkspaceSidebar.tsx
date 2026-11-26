@@ -14,7 +14,8 @@ import { useWorkspaceStore } from "@/store/app";
 // No surface of its own: the sidebar is a column of panels (each a separated accordion surface,
 // spaced by the accordion's own space-2 gap), lining up with the viewport pane beside it. It scrolls
 // in a library scroll area filling its workspace panel, and pads inside it (the half-gap the other
-// panel pads on its host), so the slim scrollbar runs in the gutter beside the panels.
+// panel pads on its host), so the slim scrollbar runs in the gutter beside the panels. Its edge fade
+// marks whichever end still has panels scrolled out of view.
 const SCROLL_STYLE: CSSProperties = { blockSize: "100%", inlineSize: "100%" };
 const SIDEBAR_STYLE: CSSProperties = { padding: "var(--tp-space-1)" };
 
@@ -37,7 +38,7 @@ export function WorkspaceSidebar() {
     : undefined;
 
   return (
-    <ScrollArea style={SCROLL_STYLE}>
+    <ScrollArea scrollEdgeFade style={SCROLL_STYLE}>
       <aside aria-label="Workspace sidebar" style={SIDEBAR_STYLE}>
         <SectionStack values={sections} variant="separated">
           {activeView === "preview" ? (

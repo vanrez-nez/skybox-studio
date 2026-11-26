@@ -112,7 +112,7 @@ export function activeTitle(): string {
   return (activeId ? documents[activeId]?.title : undefined) ?? DEFAULT_TITLE;
 }
 
-function toFileBaseName(title: string): string {
+export function toFileBaseName(title: string): string {
   return (
     title
       .trim()
@@ -126,11 +126,16 @@ function toFileBaseName(title: string): string {
 // carry an assetId pointing at this browser's IndexedDB, so a document opened elsewhere comes back with
 // empty image layers. The runtime zip export remains the portable artifact.
 export function downloadActiveDocument(): void {
-  const title = activeTitle();
-  const document = { ...currentDocument(), metadata: { title } };
-  const blob = new Blob([JSON.stringify(document, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(activeDocumentSnapshot(), null, 2)], {
+    type: "application/json",
+  });
 
-  downloadBlob(blob, `${toFileBaseName(title)}.skybox.json`);
+  downloadBlob(blob, `${toFileBaseName(activeTitle())}.skybox.json`);
+}
+
+/** The live document as it would be saved to a file, titled. */
+export function activeDocumentSnapshot(): SkyboxDocument {
+  return { ...currentDocument(), metadata: { title: activeTitle() } };
 }
 
 export { TITLE_MAX_LENGTH };

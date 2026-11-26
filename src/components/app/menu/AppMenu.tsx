@@ -31,6 +31,7 @@ import {
 import { getEffectLayerFocusTarget } from "@/effects/effect-layer";
 import { getEffectLayerInterface } from "@/effects/effect-layer-interfaces";
 import { isSkyboxDocument } from "@/effects/skybox-document";
+import { exportCatalogPreset } from "@/catalog/authoring";
 import {
   duplicateActiveDocument,
   importDocumentFromFile,
@@ -194,8 +195,9 @@ export function AppMenu() {
   const toggleEffectLayerEnabled = useWorkspaceStore(
     (state) => state.toggleEffectLayerEnabled,
   );
-  const [lastLoadedFile, setLastLoadedFile] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Result of the last Load or catalog preset export, announced beside the menu bar.
+  const [fileStatus, setFileStatus] = useState<string | null>(null);
+  const isPreviewActive = useWorkspaceStore((state) => state.activeView === "preview");
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const applyEffectLayerModifierRef = useRef(applyEffectLayerModifier);
   const beginHistoryTransactionRef = useRef(beginHistoryTransaction);
@@ -509,13 +511,24 @@ export function AppMenu() {
         parsed,
         file.name.replace(/\.skybox\.json$|\.json$/i, ""),
       );
-      setLastLoadedFile(file.name);
-      setLoadError(null);
+      setFileStatus(`Loaded ${file.name}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
 
       console.warn("[menu] Load failed:", message);
-      setLoadError(message);
+      setFileStatus(`Load failed: ${message}`);
+    }
+  }
+
+  async function exportPreset() {
+    try {
+      await exportCatalogPreset();
+      setFileStatus("Exported catalog preset");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      console.warn("[menu] Catalog preset export failed:", message);
+      setFileStatus(`Catalog preset export failed: ${message}`);
     }
   }
 
@@ -591,16 +604,31 @@ export function AppMenu() {
         <MenuItem onClick={() => duplicateActiveDocument()}>
           <span>Make a Copy</span>
         </MenuItem>
-        <MenuItem onClick={() => handleMenuCommand("file.open")}>
-          <span>Open…</span>
-          <Shortcut keys={["mod", "O"]} />
-        </MenuItem>
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Open
+          </Button>
+          <MenuItem onClick={() => handleMenuCommand("file.open")}>
+            <span>Document</span>
+            <Shortcut keys={["mod", "O"]} />
+          </MenuItem>
+          <MenuItem onClick={() => handleMenuCommand("file.open.catalog")}>
+            <span>From Catalog</span>
+          </MenuItem>
+        </Menu>
         <Separator />
         <Menu portal={false}>
           <Button slot="trigger" variant="ghost">
             Export
           </Button>
           {renderCommandItems(fileExportItems)}
+          {/* Development only: authoring presets for the bundled catalog (src/catalog). The still
+              is taken from Preview, so the item waits for it. */}
+          {import.meta.env.DEV ? (
+            <MenuItem disabled={!isPreviewActive} onClick={() => void exportPreset()}>
+              <span>Catalog Preset</span>
+            </MenuItem>
+          ) : null}
         </Menu>
         <Separator />
         <MenuItem onClick={() => loadInputRef.current?.click()}>
@@ -757,11 +785,7 @@ export function AppMenu() {
         }}
       />
       <div aria-live="polite" style={LOAD_STATUS_STYLE}>
-        {loadError
-          ? `Load failed: ${loadError}`
-          : lastLoadedFile
-            ? `Loaded ${lastLoadedFile}`
-            : null}
+        {fileStatus}
       </div>
     </div>
   );

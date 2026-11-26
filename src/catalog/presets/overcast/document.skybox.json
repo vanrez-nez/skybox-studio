@@ -1,0 +1,152 @@
+{
+  "geometry": "box",
+  "layers": [
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "cloudHigh": {
+            "altitude": 0.045,
+            "coverage": 0.7,
+            "density": 0.45,
+            "enabled": true,
+            "featureSize": 0.155,
+            "morphBlend": 0.57,
+            "morphScale": 3.45,
+            "morphSpeed": -6e-05,
+            "phaseG": 0.7,
+            "speed": 9e-05
+          },
+          "cloudLow": {
+            "altitude": 0.015,
+            "coverage": 0.55,
+            "density": 0.7,
+            "enabled": true,
+            "featureSize": 0.215,
+            "morphBlend": 0.45,
+            "morphScale": 1.7,
+            "morphSpeed": -0.00012,
+            "phaseG": 0.7,
+            "speed": 0.0001
+          },
+          "debugLayers": false,
+          "exposure": 2,
+          "eyeHeight": 0.001,
+          "field": {
+            "size": 512,
+            "tiles": 6,
+            "octaves": 5,
+            "persistence": 0.5,
+            "seed": 11
+          },
+          "km": 0.0009,
+          "kr": 0.001,
+          "mieDirectionalG": -0.808,
+          "mistDensity": 0.01,
+          "mistHeight": 0.0055,
+          "moon": {
+            "direction": [
+              0,
+              -0.4999999999999998,
+              0.8660254037844387
+            ],
+            "directionLayerId": null,
+            "disc": true,
+            "intensity": 0.2,
+            "tint": "#fff2e0"
+          },
+          "motionMode": "static",
+          "samples": 5,
+          "sun": {
+            "direction": [
+              1.1647083184890923e-16,
+              0.30901699437494745,
+              -0.9510565162951535
+            ],
+            "directionLayerId": null,
+            "disc": true,
+            "intensity": 20,
+            "tint": "#ffffff"
+          },
+          "time": 0
+        },
+        "type": "clouds"
+      },
+      "enabled": true,
+      "id": "layer-clouds-1795730223233-1",
+      "locked": false,
+      "name": "Clouds",
+      "opacity": 100
+    },
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "angularRadius": 0.05235987755982988,
+          "aureoleReach": 15.9,
+          "aureoleStrength": 0.96,
+          "baseAngularRadius": 0.2617993877991494,
+          "centerDirection": [
+            0.025491727425043856,
+            0.2508197136342805,
+            -0.9676981156772524
+          ],
+          "coronaAxis": 1.1,
+          "coronaGain": 26,
+          "coronaSeed": 37,
+          "coronaStructure": 0.85,
+          "exposure": 0,
+          "occluderLayerId": null
+        },
+        "type": "sun"
+      },
+      "enabled": true,
+      "id": "layer-sun-1795730296034-1",
+      "locked": false,
+      "name": "Sun",
+      "opacity": 100
+    },
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "amplitude": 0.12,
+          "anchors": [
+            {
+              "id": "zenith",
+              "color": "#1c3d8c",
+              "x": 0.5,
+              "y": 0.12
+            },
+            {
+              "id": "horizon-left",
+              "color": "#4a8ad8",
+              "x": 0.38,
+              "y": 0.42
+            },
+            {
+              "id": "horizon-right",
+              "color": "#9cc9ef",
+              "x": 0.62,
+              "y": 0.4
+            }
+          ],
+          "frequency": 1.2,
+          "mode": "inverse-distance",
+          "power": 2.2,
+          "selectedAnchorId": "zenith"
+        },
+        "type": "field-gradient"
+      },
+      "enabled": true,
+      "id": "layer-field-gradient-1795730398168-1",
+      "locked": false,
+      "name": "Field Gradient",
+      "opacity": 100
+    }
+  ],
+  "version": 1,
+  "metadata": {
+    "title": "Overcast"
+  }
+}

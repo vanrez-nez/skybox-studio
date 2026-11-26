@@ -10,9 +10,11 @@ export type MenuId = "file" | "edit" | "layer" | "sky" | "view";
 export type MenuCommandId =
   | "edit.redo"
   | "edit.undo"
+  | "file.export.catalog-preset"
   | "file.export.image"
   | "file.export.runtime"
   | "file.open"
+  | "file.open.catalog"
   | "layer.delete"
   | "layer.focus"
   | "layer.lock"

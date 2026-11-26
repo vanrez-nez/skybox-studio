@@ -10,6 +10,7 @@ import { float, positionLocal, smoothstep } from "three/tsl";
 
 import { useWorkspaceStore } from "@/store/app";
 import { getImageAsset } from "@/lib/image-assets";
+import { registerViewportCapture } from "@/lib/viewport-capture";
 import { configureSkyboxImageTexture } from "@/lib/skybox-image-textures";
 import type {
   CameraRotationMode,
@@ -206,6 +207,37 @@ const SCENE_CANVAS_STYLE: CSSProperties = {
   display: "block",
   inlineSize: "100%",
 };
+
+/** Linear float RGBA (rows top-down) → an sRGB-encoded WebP still. */
+async function encodeLinearPixels(
+  pixels: Float32Array,
+  width: number,
+  height: number
+): Promise<Blob> {
+  const image = new ImageData(width, height);
+  const toByte = (value: number) =>
+    Math.round(
+      255 *
+        (value <= 0.0031308
+          ? Math.max(value, 0) * 12.92
+          : Math.min(1.055 * Math.pow(value, 1 / 2.4) - 0.055, 1))
+    );
+
+  for (let index = 0; index < width * height; index += 1) {
+    const offset = index * 4;
+
+    image.data[offset] = toByte(pixels[offset]!);
+    image.data[offset + 1] = toByte(pixels[offset + 1]!);
+    image.data[offset + 2] = toByte(pixels[offset + 2]!);
+    image.data[offset + 3] = 255;
+  }
+
+  const canvas = new OffscreenCanvas(width, height);
+
+  canvas.getContext("2d")!.putImageData(image, 0, 0);
+
+  return canvas.convertToBlob({ quality: 0.9, type: "image/webp" });
+}
 
 export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -480,6 +512,48 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     };
 
     renderRef.current = render;
+
+    // A still of the current view at an exact size (catalog preset previews). The viewport's
+    // horizontal field of view is kept and the frame is cropped vertically to the requested ratio,
+    // so the still shows the same span of horizon the viewport does.
+    const unregisterViewportCapture = registerViewportCapture(async (width, height) => {
+      if (!rendererReady || disposed) {
+        throw new Error("The viewport is not ready to capture.");
+      }
+
+      const still = camera.clone();
+      const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect;
+      const aspect = width / height;
+
+      still.aspect = aspect;
+      still.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfWidth / aspect));
+      still.updateProjectionMatrix();
+      still.updateMatrixWorld();
+
+      // Float target: the scene's linear output, encoded to sRGB below exactly as the canvas output
+      // would be (the renderer applies no tone mapping).
+      const target = new THREE.RenderTarget(width, height, { type: THREE.FloatType });
+
+      try {
+        applySkyboxRenderFlags();
+        renderer.setRenderTarget(target);
+        renderer.render(scene, still);
+        renderer.setRenderTarget(null);
+
+        const pixels = (await renderer.readRenderTargetPixelsAsync(
+          target,
+          0,
+          0,
+          width,
+          height
+        )) as Float32Array;
+
+        return await encodeLinearPixels(pixels, width, height);
+      } finally {
+        target.dispose();
+        render();
+      }
+    });
     // TEMP-GPU-PROFILE: measurement harness for the sun shader optimization. Dev only; removed after.
     if (import.meta.env.DEV) {
       const hooks = window as unknown as Record<string, unknown>;
@@ -1843,6 +1917,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     return () => {
       disposed = true;
       renderRef.current = null;
+      unregisterViewportCapture();
       setPreviewActiveRef.current = null;
       setScenarioRef.current = null;
       setScenarioParamsRef.current = null;

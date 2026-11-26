@@ -11,6 +11,7 @@ import {
   ImageExportDialog,
   RuntimeExportDialog,
 } from "../dialogs/ExportDialog";
+import { CatalogDialog } from "../dialogs/CatalogDialog";
 import { OpenDocumentDialog } from "../dialogs/OpenDocumentDialog";
 import { AppFooter } from "./AppFooter";
 import { DocumentTitle } from "./DocumentTitle";
@@ -53,6 +54,7 @@ export function AppLayout() {
   const [isImageExportOpen, setIsImageExportOpen] = useState(false);
   const [isRuntimeExportOpen, setIsRuntimeExportOpen] = useState(false);
   const [isOpenDocumentOpen, setIsOpenDocumentOpen] = useState(false);
+  const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [splashOpen, setSplashOpen] = useState(() => !splashHidden());
 
   useDocumentLibrarySync();
@@ -64,6 +66,8 @@ export function AppLayout() {
       setIsRuntimeExportOpen(true);
     } else if (lastMenuEvent?.id === "file.open") {
       setIsOpenDocumentOpen(true);
+    } else if (lastMenuEvent?.id === "file.open.catalog") {
+      setIsCatalogOpen(true);
     }
   }, [lastMenuEvent?.id, lastMenuEvent?.issuedAt]);
 
@@ -88,6 +92,7 @@ export function AppLayout() {
         onOpen={openDocument}
         onOpenChange={setIsOpenDocumentOpen}
       />
+      <CatalogDialog open={isCatalogOpen} onOpenChange={setIsCatalogOpen} />
       <ImageExportDialog
         open={isImageExportOpen}
         onOpenChange={setIsImageExportOpen}

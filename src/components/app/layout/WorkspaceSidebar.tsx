@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { LayersWidget } from "@/components/sidebar/layers/LayersWidget";
 import { ScenarioWidget } from "@/components/sidebar/scenario/ScenarioWidget";
 import { SceneWidget } from "@/components/sidebar/scenario/SceneWidget";
@@ -7,6 +9,13 @@ import {
   getEffectLayerAddons,
 } from "@/effects/effect-layer";
 import { useWorkspaceStore } from "@/store/app";
+
+const SIDEBAR_STYLE: CSSProperties = {
+  background: "var(--tp-card)",
+  inlineSize: "100%",
+  minBlockSize: "100%",
+  padding: "var(--tp-space-2)",
+};
 
 const FIXED_SECTIONS = ["layers", "scenario", "scene"];
 
@@ -27,10 +36,7 @@ export function WorkspaceSidebar() {
     : undefined;
 
   return (
-    <aside
-      aria-label="Workspace sidebar"
-      className="min-h-full w-full bg-card p-2"
-    >
+    <aside aria-label="Workspace sidebar" style={SIDEBAR_STYLE}>
       <SectionStack values={sections} variant="separated">
         {activeView === "preview" ? (
           <>

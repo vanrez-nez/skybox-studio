@@ -7,6 +7,7 @@ import {
   Dialog,
   EmptyState,
   Input,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -14,6 +15,7 @@ import {
   TableHeader,
   TableRow,
   Time,
+  VisuallyHidden,
 } from "@tweakpad/ui/react";
 
 import {
@@ -127,7 +129,7 @@ export function OpenDocumentDialog({
                 <TableHead>Title</TableHead>
                 <TableHead>Last modified</TableHead>
                 <TableHead>
-                  <span className="sr-only">Actions</span>
+                  <VisuallyHidden>Actions</VisuallyHidden>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -180,7 +182,7 @@ export function OpenDocumentDialog({
                     <Time datetime={entry.updatedAt} mode="relative" />
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end gap-0.5">
+                    <Stack align="center" direction="row" gap={0.5} justify="end">
                       <Button
                         size="icon-xs"
                         variant="ghost"
@@ -205,7 +207,7 @@ export function OpenDocumentDialog({
                         <Trash2 aria-hidden slot="icon-start" />
                         Delete {entry.title}
                       </Button>
-                    </div>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}

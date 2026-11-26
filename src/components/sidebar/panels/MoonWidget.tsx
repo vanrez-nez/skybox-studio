@@ -1,4 +1,10 @@
-import { Select, Tabs } from "@tweakpad/ui/react";
+import {
+  DescriptionList,
+  DescriptionListItem,
+  Select,
+  Stack,
+  Tabs,
+} from "@tweakpad/ui/react";
 
 import {
   ColorField,
@@ -397,64 +403,69 @@ export function MoonWidget() {
         </button>
 
         {!isCartoon ? (
-          <TabPanel className="grid gap-2" value="surface">
-            {renderControls(SURFACE_CONTROLS)}
+          <TabPanel value="surface">
+            <Stack gap={2}>{renderControls(SURFACE_CONTROLS)}</Stack>
           </TabPanel>
         ) : null}
 
-        <TabPanel className="grid gap-2" value="light">
-          {!isCartoon ? (
-            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-              <span>Model</span>
-              <span className="text-foreground">Hapke · LRO/WAC 643 nm</span>
-            </div>
-          ) : null}
-          {renderControls(
-            isCartoon ? CARTOON_LIGHT_CONTROLS : REALISTIC_LIGHT_CONTROLS,
-          )}
+        <TabPanel value="light">
+          <Stack gap={2}>
+            {!isCartoon ? (
+              <DescriptionList>
+                <DescriptionListItem label="Model">
+                  Hapke · LRO/WAC 643 nm
+                </DescriptionListItem>
+              </DescriptionList>
+            ) : null}
+            {renderControls(
+              isCartoon ? CARTOON_LIGHT_CONTROLS : REALISTIC_LIGHT_CONTROLS,
+            )}
+          </Stack>
         </TabPanel>
 
         {isCartoon ? (
-          <TabPanel className="grid gap-2" value="cartoon">
-            <ToggleField
-              checked={moon.cartoonCrop}
-              onCheckedChange={(checked) =>
-                update((params) =>
-                  moonOps.setMoonBoolean(params, "cartoonCrop", checked),
-                )
-              }
-            >
-              Crop unlit side
-            </ToggleField>
-            {renderControls(CARTOON_CONTROLS)}
-            {renderControls(CARTOON_SHARED_CONTROLS)}
-            <ColorField
-              label="Base color"
-              onChange={(value) =>
-                update((params) =>
-                  moonOps.setMoonColor(params, "baseColor", value),
-                )
-              }
-              value={moon.baseColor}
-            />
-            <ColorField
-              label="Maria color"
-              onChange={(value) =>
-                update((params) =>
-                  moonOps.setMoonColor(params, "mareColor", value),
-                )
-              }
-              value={moon.mareColor}
-            />
-            <ColorField
-              label="Night color"
-              onChange={(value) =>
-                update((params) =>
-                  moonOps.setMoonColor(params, "nightColor", value),
-                )
-              }
-              value={moon.nightColor}
-            />
+          <TabPanel value="cartoon">
+            <Stack gap={2}>
+              <ToggleField
+                checked={moon.cartoonCrop}
+                onCheckedChange={(checked) =>
+                  update((params) =>
+                    moonOps.setMoonBoolean(params, "cartoonCrop", checked),
+                  )
+                }
+              >
+                Crop unlit side
+              </ToggleField>
+              {renderControls(CARTOON_CONTROLS)}
+              {renderControls(CARTOON_SHARED_CONTROLS)}
+              <ColorField
+                label="Base color"
+                onChange={(value) =>
+                  update((params) =>
+                    moonOps.setMoonColor(params, "baseColor", value),
+                  )
+                }
+                value={moon.baseColor}
+              />
+              <ColorField
+                label="Maria color"
+                onChange={(value) =>
+                  update((params) =>
+                    moonOps.setMoonColor(params, "mareColor", value),
+                  )
+                }
+                value={moon.mareColor}
+              />
+              <ColorField
+                label="Night color"
+                onChange={(value) =>
+                  update((params) =>
+                    moonOps.setMoonColor(params, "nightColor", value),
+                  )
+                }
+                value={moon.nightColor}
+              />
+            </Stack>
           </TabPanel>
         ) : null}
       </Tabs>

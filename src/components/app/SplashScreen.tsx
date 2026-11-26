@@ -13,7 +13,6 @@ import { Button, Checkbox, List, ListItem, Time } from "@tweakpad/ui/react";
 import { APP_NAME, REPO_URL } from "@/lib/constants";
 import { getLoadProgress, subscribeLoadProgress } from "@/lib/load-progress";
 import { splashHidden, setSplashHidden } from "@/lib/splash-prefs";
-import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/store/app";
 import { newDocument, openDocument } from "@/store/document-actions";
 import {
@@ -101,14 +100,19 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <div
-      className={cn(
+      className={[
         "splash",
-        expanded && "splash--expanded",
-        closing && "splash--closing",
-      )}
+        expanded ? "splash--expanded" : "",
+        closing ? "splash--closing" : "",
+      ].join(" ")}
       onClick={close}
     >
-      <div className="splash__dialog">
+      <div
+        aria-label={APP_NAME}
+        aria-modal="true"
+        className="splash__dialog"
+        role="dialog"
+      >
         <div
           className="splash__image"
           style={{ backgroundImage: `url('${imgUrl}')` }}
@@ -156,7 +160,7 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
               target="_blank"
               variant="ghost"
             >
-              <GithubMark className="" slot="icon-start" />
+              <GithubMark slot="icon-start" />
               GitHub Repository
             </Button>
           </div>
@@ -206,10 +210,11 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
           </Checkbox>
         </div>
         <div
-          className={cn(
-            "splash__bar",
-            progress.mode === "indeterminate" && "splash__bar--indeterminate",
-          )}
+          className={
+            progress.mode === "indeterminate"
+              ? "splash__bar splash__bar--indeterminate"
+              : "splash__bar"
+          }
         >
           <div
             className="splash__bar-fill"

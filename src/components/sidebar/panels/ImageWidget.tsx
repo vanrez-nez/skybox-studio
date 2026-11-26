@@ -1,16 +1,19 @@
-import { type DragEvent, useEffect, useState } from "react";
-import { Maximize2, Trash2 } from "lucide-react";
-import { Button, Dialog, FileUpload, Image } from "@tweakpad/ui/react";
-
-import { ImagePreview } from "@/components/common/image-preview";
-import { NumberField } from "@/components/sidebar/fields";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FieldGroupConstraint } from "@tweakpad/ui";
 import {
-  Point2Input,
-  type LockConfig,
-  type LockPair,
-  type Point2Value,
-  type PointInputChangeOptions,
-} from "@/components/ui/composables/point-input";
+  AspectRatio,
+  Attachment,
+  Button,
+  Dialog,
+  EmptyState,
+  FieldGroup,
+  FileUpload,
+  Input,
+  InputGroup,
+} from "@tweakpad/ui/react";
+import { ImageEditor } from "@tweakpad/ui/widgets/react";
+
+import { NumberField } from "@/components/sidebar/fields";
 import { Widget } from "./Widget";
 import { createImageAssetId, putImageAsset } from "@/lib/image-assets";
 import {
@@ -32,11 +35,16 @@ import {
 import { useWorkspaceStore } from "@/store/app";
 import { useSelectedLayerParams } from "@/store/use-selected-layer";
 
-const SCALE_LOCKS: LockConfig[] = [
-  { pair: ["x", "y"], optional: true, defaultLocked: true },
-];
-const SCALE_LOCK_PAIR: LockPair = ["x", "y"];
+type ScaleAxis = "x" | "y";
+type Scale = Record<ScaleAxis, number>;
+
+const SCALE_AXES: ScaleAxis[] = ["x", "y"];
 const SCALE_MIN_NORMALIZED = 0.01;
+// Scale edits at the resolution it is shown in, so a value the lock writes stays on the step.
+const SCALE_STEP = SCALE_MIN_NORMALIZED;
+const SCALE_DECIMALS = 2;
+const PREVIEW_RATIO = 16 / 9;
+const PREVIEW_CONTROLS = ["zoom", "fit", "reset"] as const;
 
 function formatBytes(bytes: number) {
   if (bytes <= 0) {
@@ -99,51 +107,6 @@ function getImageFileFromDataTransfer(dataTransfer: DataTransfer) {
   );
 }
 
-function hasImageDragData(dataTransfer: DataTransfer) {
-  return Array.from(dataTransfer.items).some(
-    (item) => item.kind === "file" && item.type.startsWith("image/"),
-  );
-}
-
-function mergeChangedPointValue(
-  currentValue: Point2Value,
-  nextValue: Point2Value,
-  options?: PointInputChangeOptions,
-): Point2Value {
-  const changedAxes = options?.changedAxes?.length
-    ? new Set(options.changedAxes)
-    : new Set(["x", "y"]);
-
-  return {
-    x: changedAxes.has("x") ? nextValue.x : currentValue.x,
-    y: changedAxes.has("y") ? nextValue.y : currentValue.y,
-  };
-}
-
-function isScalePairLocked(lockedPairs: LockPair[]) {
-  return lockedPairs.some(
-    ([firstAxis, secondAxis]) =>
-      firstAxis === SCALE_LOCK_PAIR[0] && secondAxis === SCALE_LOCK_PAIR[1],
-  );
-}
-
-function preserveNormalizedScaleRatio(
-  nextScale: Point2Value,
-  options?: PointInputChangeOptions,
-): Point2Value {
-  if (!options?.sourceAxis) {
-    return nextScale;
-  }
-
-  if (options.sourceAxis === "x" || options.sourceAxis === "y") {
-    const scale = nextScale[options.sourceAxis];
-
-    return { x: scale, y: scale };
-  }
-
-  return nextScale;
-}
-
 function clampScaleValue(value: number) {
   return Math.max(SCALE_MIN_NORMALIZED, value);
 }
@@ -152,19 +115,17 @@ function normalizeRotation(rotation: number) {
   return ((Math.round(rotation) % 360) + 360) % 360;
 }
 
-function formatScaleValue(value: number) {
-  const roundedValue = Number(value.toFixed(2));
-
-  return Number.isInteger(roundedValue)
-    ? roundedValue.toFixed(0)
-    : `${roundedValue}`;
-}
-
 export function ImageWidget() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [scaleLockedPairs, setScaleLockedPairs] = useState<LockPair[]>([
-    SCALE_LOCK_PAIR,
-  ]);
+  const [scaleLocked, setScaleLocked] = useState(true);
+  // The text of the scale value being typed, so partial input is not reformatted mid-edit.
+  const [scaleDraft, setScaleDraft] = useState<{
+    axis: ScaleAxis;
+    text: string;
+  } | null>(null);
+  const focusedScaleAxisRef = useRef<ScaleAxis | null>(null);
+  // The scale when the current edit began: the ratio the lock holds while it is engaged.
+  const scaleReferenceRef = useRef<Scale>({ x: 1, y: 1 });
   const beginHistoryTransaction = useWorkspaceStore(
     (state) => state.beginHistoryTransaction,
   );
@@ -224,26 +185,6 @@ export function ImageWidget() {
     setImage(nextImage);
   };
 
-  const handleDragOver = (event: DragEvent<HTMLElement>) => {
-    if (!hasImageDragData(event.dataTransfer)) {
-      return;
-    }
-
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-  };
-
-  const handleDrop = (event: DragEvent<HTMLElement>) => {
-    const file = getImageFileFromDataTransfer(event.dataTransfer);
-
-    if (!file) {
-      return;
-    }
-
-    event.preventDefault();
-    void loadImageFile(file);
-  };
-
   useEffect(() => {
     const handleDocumentPaste = (event: globalThis.ClipboardEvent) => {
       if (!event.clipboardData) {
@@ -267,8 +208,9 @@ export function ImageWidget() {
     };
   });
 
+  const imageDetails = `${image.width} × ${image.height} · ${formatBytes(image.byteSize)}`;
   const imageInfo = hasImage
-    ? `${image.fileName || "Image"} · ${image.width} x ${image.height} · ${formatBytes(image.byteSize)}`
+    ? `${image.fileName || "Image"} · ${imageDetails}`
     : "";
   const canEditPlacement = Boolean(
     hasImage && image.placement && selectedLayerId,
@@ -316,30 +258,36 @@ export function ImageWidget() {
     );
   };
 
-  const updatePlacementScale = (
-    scale: Point2Value,
-    options?: PointInputChangeOptions,
-  ) => {
+  const updatePlacementScale = (axis: ScaleAxis, value: number) => {
     const latestImagePlacement = getLatestImagePlacement();
 
     if (!latestImagePlacement) {
       return;
     }
 
-    const currentScale = scaleFromPlacement(latestImagePlacement.placement);
-    const mergedScale = mergeChangedPointValue(currentScale, scale, options);
-    const nextScale = isScalePairLocked(scaleLockedPairs)
-      ? preserveNormalizedScaleRatio(mergedScale, options)
-      : mergedScale;
-    const clampedScale = {
-      x: clampScaleValue(nextScale.x),
-      y: clampScaleValue(nextScale.y),
+    const nextScale = {
+      ...scaleFromPlacement(latestImagePlacement.placement),
+      [axis]: clampScaleValue(value),
     };
+
+    // The Field group's constraint only follows typed input: a stepper press or an Arrow key
+    // changes the Input without an `input` event, so the lock would let the axes drift. While
+    // locked, the axis being edited also writes the other one; values the constraint writes into
+    // the other (unfocused) axis are stored as they are, so the two writers never feed back.
+    if (scaleLocked && focusedScaleAxisRef.current === axis) {
+      const other: ScaleAxis = axis === "x" ? "y" : "x";
+      const reference = scaleReferenceRef.current;
+
+      if (reference.x > 0 && reference.y > 0) {
+        nextScale[other] = clampScaleValue(
+          (value * reference[other]) / reference[axis],
+        );
+      }
+    }
 
     setImagePlacement(
       latestImagePlacement.layerId,
-      placementFromScale(latestImagePlacement.placement, clampedScale),
-      options,
+      placementFromScale(latestImagePlacement.placement, nextScale),
     );
   };
 
@@ -365,43 +313,104 @@ export function ImageWidget() {
   const commitPlacement = () =>
     commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE);
   const imageAlt = image.fileName || "Image layer";
+  const placementScale = image.placement
+    ? scaleFromPlacement(image.placement)
+    : null;
+
+  // While engaged, editing one scale axis writes the other in the ratio the scale had when the
+  // edit began (re-read on every focus, so a scale changed elsewhere is not overridden).
+  const scaleConstraints = useMemo<FieldGroupConstraint[]>(
+    () => [
+      {
+        engaged: scaleLocked,
+        label: "Keep scale ratio",
+        members: SCALE_AXES,
+        rule: ({ source, values }) => {
+          const value = values[source];
+          const { x, y } = scaleReferenceRef.current;
+
+          if (!Number.isFinite(value) || x <= 0 || y <= 0) {
+            return undefined;
+          }
+
+          return source === 0
+            ? [undefined, (value * y) / x]
+            : [(value * x) / y, undefined];
+        },
+      },
+    ],
+    [scaleLocked],
+  );
+
+  // Focus brackets one scale edit as a single undo step; the axis the lock writes is part of it.
+  const beginScaleEdit = (axis: ScaleAxis) => {
+    const latestImagePlacement = getLatestImagePlacement();
+
+    focusedScaleAxisRef.current = axis;
+
+    if (latestImagePlacement) {
+      scaleReferenceRef.current = scaleFromPlacement(
+        latestImagePlacement.placement,
+      );
+    }
+
+    beginPlacement();
+  };
+
+  const endScaleEdit = () => {
+    focusedScaleAxisRef.current = null;
+    setScaleDraft(null);
+    commitPlacement();
+  };
+
+  const handleScaleChange = (axis: ScaleAxis, text: string) => {
+    if (focusedScaleAxisRef.current === axis) {
+      setScaleDraft({ axis, text });
+    }
+
+    const value = Number(text);
+
+    if (/\d$/.test(text.trim()) && Number.isFinite(value)) {
+      updatePlacementScale(axis, value);
+    }
+  };
 
   return (
     <Widget title="Image" value="image">
       {hasImage && image.src ? (
-        // Loaded: the thumbnail still takes a dropped image to replace it (paste is document-wide).
-        <div
-          className="transparent-checker relative overflow-hidden rounded-md border"
-          onDragOver={handleDragOver}
-          onDrop={handleDrop}
+        <Attachment
+          description={imageDetails}
+          filename={image.fileName || "Image"}
+          mediaTreatment="image"
+          onTpRemove={clearImage}
+          removable
+          status="complete"
         >
-          <Image alt={imageAlt} fit="contain" ratio={16 / 9} src={image.src} />
-          <div className="absolute top-2 right-2 flex gap-2">
-            <Button
-              onClick={() => setIsDialogOpen(true)}
-              size="icon-sm"
-              variant="secondary"
-            >
-              <Maximize2 aria-hidden slot="icon-start" />
-              Preview image
-            </Button>
-            <Button onClick={clearImage} size="icon-sm" variant="secondary">
-              <Trash2 aria-hidden slot="icon-start" />
-              Remove image
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <FileUpload
-          accept="image/*"
-          onTpValueChange={(event) => void loadImageFile(event.detail.value[0])}
-          showItems={false}
-          size="sm"
-        >
-          <span slot="title">Drop an Image or Click to load</span>
-          <span slot="description">Supported: PNG, JPG, WebP, GIF, SVG</span>
-        </FileUpload>
-      )}
+          <img alt="" slot="media" src={image.src} />
+          <Button
+            aria-label={`Preview ${imageAlt}`}
+            onClick={() => setIsDialogOpen(true)}
+            slot="trigger"
+          />
+        </Attachment>
+      ) : null}
+
+      {/* Without `multiple` a dropped or picked file replaces the current image; paste is
+          document-wide (above). Duplicates are allowed so a removed image can be loaded again. */}
+      <FileUpload
+        accept="image/*"
+        allowDuplicates
+        onTpValueChange={(event) => void loadImageFile(event.detail.value[0])}
+        showItems={false}
+        size="sm"
+      >
+        <span slot="title">
+          {hasImage
+            ? "Drop an Image or Click to replace"
+            : "Drop an Image or Click to load"}
+        </span>
+        <span slot="description">Supported: PNG, JPG, WebP, GIF, SVG</span>
+      </FileUpload>
 
       {canEditPlacement && image.placement ? (
         <>
@@ -427,27 +436,39 @@ export function ImageWidget() {
             step={1}
             value={positionFromPlacement(image.placement).y}
           />
-          {/* Lockable pair: no library equivalent yet, so this stays the shadcn-based Point2Input. */}
-          <Point2Input
-            fields={{
-              x: { label: "X" },
-              y: { label: "Y" },
-            }}
-            formatValue={formatScaleValue}
+          <FieldGroup
+            constraints={scaleConstraints}
+            expanded
             label="Scale"
-            layout="vertical"
-            lockedPairs={scaleLockedPairs}
-            locks={SCALE_LOCKS}
-            min={SCALE_MIN_NORMALIZED}
-            onBlur={commitPlacement}
-            onFocus={beginPlacement}
-            onInteractionEnd={commitPlacement}
-            onInteractionStart={beginPlacement}
-            onLockedPairsChange={setScaleLockedPairs}
-            onValueChange={updatePlacementScale}
-            step={0.1}
-            value={scaleFromPlacement(image.placement)}
-          />
+            onTpConstraintChange={(event) =>
+              setScaleLocked(event.detail.value)
+            }
+            variant="inline"
+          >
+            {SCALE_AXES.map((axis) => (
+              <InputGroup key={axis}>
+                <span slot="prefix">{axis.toUpperCase()}</span>
+                <Input
+                  label={`Scale ${axis.toUpperCase()}`}
+                  min={String(SCALE_MIN_NORMALIZED)}
+                  name={axis}
+                  onBlur={endScaleEdit}
+                  onFocus={() => beginScaleEdit(axis)}
+                  onValueChange={(event) =>
+                    handleScaleChange(axis, event.detail.value ?? "")
+                  }
+                  precision={SCALE_DECIMALS}
+                  step={String(SCALE_STEP)}
+                  type="number"
+                  value={
+                    scaleDraft?.axis === axis
+                      ? scaleDraft.text
+                      : (placementScale?.[axis] ?? 1).toFixed(SCALE_DECIMALS)
+                  }
+                />
+              </InputGroup>
+            ))}
+          </FieldGroup>
           <NumberField
             label="Rotation"
             onInteractionEnd={commitPlacement}
@@ -468,13 +489,22 @@ export function ImageWidget() {
         onOpenChange={(event) => setIsDialogOpen(event.detail.value)}
         open={isDialogOpen}
       >
-        <ImagePreview
-          alt={imageAlt}
-          className="aspect-video w-full"
-          naturalHeight={image.height}
-          naturalWidth={image.width}
-          src={image.src ?? null}
-        />
+        <AspectRatio ratio={PREVIEW_RATIO}>
+          {image.src ? (
+            <ImageEditor
+              alt={imageAlt}
+              controls={PREVIEW_CONTROLS}
+              crop="none"
+              fit="contain"
+              label="Image preview"
+              src={image.src}
+            >
+              <EmptyState slot="fallback" title="Image could not be loaded" />
+            </ImageEditor>
+          ) : (
+            <EmptyState title="No image" />
+          )}
+        </AspectRatio>
       </Dialog>
     </Widget>
   );

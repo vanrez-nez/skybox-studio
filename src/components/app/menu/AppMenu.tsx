@@ -1,4 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { HotkeyManager } from "@tanstack/hotkeys";
 import type { RegisterableHotkey } from "@tanstack/hotkeys";
 
@@ -110,6 +116,25 @@ function Shortcut({ keys }: { keys: string[] }) {
     </KbdGroup>
   );
 }
+
+const MENU_BAR_STYLE: CSSProperties = {
+  alignItems: "center",
+  blockSize: "100%",
+  display: "flex",
+  justifySelf: "start",
+  minInlineSize: 0,
+};
+
+// The last load's outcome, announced politely beside the menus.
+const LOAD_STATUS_STYLE: CSSProperties = {
+  color: "var(--tp-muted-foreground)",
+  fontSize: "var(--tp-text-xs)",
+  minInlineSize: 0,
+  overflow: "hidden",
+  paddingInline: "var(--tp-space-2)",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
 
 export function AppMenu() {
   const emitMenuEvent = useWorkspaceStore((state) => state.emitMenuEvent);
@@ -683,7 +708,7 @@ export function AppMenu() {
   }
 
   return (
-    <div className="flex h-full min-w-0 items-center justify-self-start">
+    <div style={MENU_BAR_STYLE}>
       {/* Non-modal: an open menu leaves the rest of the page interactive. Activating an item closes it. */}
       <Menubar aria-label="Application menu" modal={false}>
         {menuItems.map((item) => (
@@ -709,7 +734,7 @@ export function AppMenu() {
       <input
         ref={loadInputRef}
         accept="application/json,.json"
-        className="hidden"
+        hidden
         type="file"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
@@ -721,10 +746,7 @@ export function AppMenu() {
           }
         }}
       />
-      <div
-        aria-live="polite"
-        className="min-w-0 truncate px-2 text-xs text-muted-foreground"
-      >
+      <div aria-live="polite" style={LOAD_STATUS_STYLE}>
         {loadError
           ? `Load failed: ${loadError}`
           : lastLoadedFile

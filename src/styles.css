@@ -67,57 +67,6 @@ tp-button > svg[slot^="icon-"] {
   }
 }
 
-/* ── Custom surfaces with no library equivalent (gradient-stop track, nebula field, image viewport) ── */
-.transparent-checker {
-  background-color: var(--tp-background);
-  background-image:
-    linear-gradient(45deg, hsl(0 0% 100% / 0.18) 25%, transparent 25%),
-    linear-gradient(-45deg, hsl(0 0% 100% / 0.18) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, hsl(0 0% 100% / 0.18) 75%),
-    linear-gradient(-45deg, transparent 75%, hsl(0 0% 100% / 0.18) 75%);
-  background-position:
-    0 0,
-    0 16px,
-    16px -16px,
-    -16px 0;
-  background-size: 32px 32px;
-}
-
-.transparent-checker-sm {
-  background-color: var(--tp-background);
-  background-image:
-    linear-gradient(45deg, hsl(0 0% 100% / 0.18) 25%, transparent 25%),
-    linear-gradient(-45deg, hsl(0 0% 100% / 0.18) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, hsl(0 0% 100% / 0.18) 75%),
-    linear-gradient(-45deg, transparent 75%, hsl(0 0% 100% / 0.18) 75%);
-  background-position:
-    0 0,
-    0 5px,
-    5px -5px,
-    -5px 0;
-  background-size: 10px 10px;
-}
-
-.gradient-stop-handle {
-  border: 2px solid var(--tp-card);
-  box-shadow: 0 0 6px hsl(0 0% 0% / 0.55);
-}
-
-.gradient-stop-handle-selected {
-  border-color: var(--tp-foreground);
-}
-
-.gradient-midpoint-handle {
-  border: 1px solid color-mix(in oklab, var(--tp-foreground) 70%, var(--tp-background));
-  background: color-mix(in oklab, var(--tp-muted) 80%, var(--tp-foreground));
-  box-shadow: 0 0 4px hsl(0 0% 0% / 0.45);
-}
-
-.gradient-midpoint-handle:focus-visible {
-  outline: 2px solid var(--tp-ring);
-  outline-offset: 2px;
-}
-
 /* ── Splash / loader ─────────────────────────────────────────────────────────
    React overlay whose loading state matches the inline pre-JS splash in index.html, then eases into a
    50/50 launcher. --splash-ease drives both the reveal and the fade-out. */

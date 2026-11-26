@@ -25,7 +25,9 @@ export function ViewTabs() {
         }
       }}
       size="sm"
+      spacing={0}
       value={[activeView]}
+      variant="outline"
     >
       {workspaceViews.map((view) => {
         const Icon = viewIcons[view.id];

@@ -5,7 +5,7 @@ import {
 } from "@/scenarios/terrain/params";
 import { TERRAIN_SCENARIO_ID } from "@/scenarios/terrain";
 import { useWorkspaceStore } from "@/store/app";
-import { SliderRow } from "./fields";
+import { SliderField } from "@/components/sidebar/fields";
 
 const units: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
@@ -25,123 +25,123 @@ export function TerrainPanel() {
   return (
     <SectionStack values={TERRAIN_SECTIONS}>
       <Section title="Terrain" value="terrain">
-        <SliderRow
+        <SliderField
           format={units}
           label="Seed"
           max={9999}
           min={0}
-          onChange={(seed) => set({ seed })}
+          onValueChange={(seed) => set({ seed })}
           step={1}
           value={params.seed}
         />
-        <SliderRow
+        <SliderField
           format={units}
           label="Extent"
           max={3000}
           min={400}
-          onChange={(extent) => set({ extent })}
+          onValueChange={(extent) => set({ extent })}
           step={50}
           value={params.extent}
         />
-        <SliderRow
+        <SliderField
           format={units}
           label="Height"
           max={3000}
           min={0}
-          onChange={(reliefHeight) => set({ reliefHeight })}
+          onValueChange={(reliefHeight) => set({ reliefHeight })}
           step={25}
           value={params.reliefHeight}
         />
-        <SliderRow
+        <SliderField
           label="Frequency"
           max={8}
           min={0.5}
-          onChange={(frequency) => set({ frequency })}
+          onValueChange={(frequency) => set({ frequency })}
           step={0.1}
           value={params.frequency}
         />
-        <SliderRow
+        <SliderField
           format={units}
           label="Octaves"
           max={8}
           min={1}
-          onChange={(octaves) => set({ octaves })}
+          onValueChange={(octaves) => set({ octaves })}
           step={1}
           value={params.octaves}
         />
-        <SliderRow
+        <SliderField
           label="Detail falloff"
           max={0.9}
           min={0.05}
-          onChange={(gain) => set({ gain })}
+          onValueChange={(gain) => set({ gain })}
           step={0.01}
           value={params.gain}
         />
-        <SliderRow
+        <SliderField
           label="Roughness"
           max={1}
           min={0}
-          onChange={(roughness) => set({ roughness })}
+          onValueChange={(roughness) => set({ roughness })}
           step={0.01}
           value={params.roughness}
         />
       </Section>
 
       <Section title="Erosion" value="erosion">
-        <SliderRow
+        <SliderField
           label="Scale"
           max={0.3}
           min={0.05}
-          onChange={(erosionScale) => set({ erosionScale })}
+          onValueChange={(erosionScale) => set({ erosionScale })}
           step={0.01}
           value={params.erosionScale}
         />
-        <SliderRow
+        <SliderField
           label="Strength"
           max={0.4}
           min={0}
-          onChange={(erosionStrength) => set({ erosionStrength })}
+          onValueChange={(erosionStrength) => set({ erosionStrength })}
           step={0.01}
           value={params.erosionStrength}
         />
-        <SliderRow
+        <SliderField
           label="Gullies"
           max={1}
           min={0}
-          onChange={(gullyWeight) => set({ gullyWeight })}
+          onValueChange={(gullyWeight) => set({ gullyWeight })}
           step={0.01}
           value={params.gullyWeight}
         />
-        <SliderRow
+        <SliderField
           label="Detail"
           max={3}
           min={0.5}
-          onChange={(erosionDetail) => set({ erosionDetail })}
+          onValueChange={(erosionDetail) => set({ erosionDetail })}
           step={0.05}
           value={params.erosionDetail}
         />
-        <SliderRow
+        <SliderField
           format={units}
           label="Octaves"
           max={7}
           min={1}
-          onChange={(erosionOctaves) => set({ erosionOctaves })}
+          onValueChange={(erosionOctaves) => set({ erosionOctaves })}
           step={1}
           value={params.erosionOctaves}
         />
-        <SliderRow
+        <SliderField
           label="Ridge rounding"
           max={1}
           min={0}
-          onChange={(ridgeRounding) => set({ ridgeRounding })}
+          onValueChange={(ridgeRounding) => set({ ridgeRounding })}
           step={0.01}
           value={params.ridgeRounding}
         />
-        <SliderRow
+        <SliderField
           label="Crease rounding"
           max={1}
           min={0}
-          onChange={(creaseRounding) => set({ creaseRounding })}
+          onValueChange={(creaseRounding) => set({ creaseRounding })}
           step={0.01}
           value={params.creaseRounding}
         />

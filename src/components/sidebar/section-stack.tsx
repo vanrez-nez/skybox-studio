@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Accordion, AccordionItem } from "@tweakpad/ui/react";
+import { Accordion, AccordionItem, Stack } from "@tweakpad/ui/react";
 
 type AccordionVariant = "plain" | "line" | "outline" | "separated";
 
@@ -66,7 +66,7 @@ export function Section({ children, title, value }: SectionProps) {
   return (
     <AccordionItem value={value}>
       <span slot="label">{title}</span>
-      <div className="grid gap-2">{children}</div>
+      <Stack gap={2}>{children}</Stack>
     </AccordionItem>
   );
 }

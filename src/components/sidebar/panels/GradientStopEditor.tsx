@@ -1,12 +1,10 @@
+import { useEffect, useMemo, useRef } from "react";
 import {
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
-  useEffect,
-  useRef,
-} from "react";
-import { Trash2 } from "lucide-react";
-import { Button } from "@tweakpad/ui/react";
+  normalizeGradientStops,
+  type GradientPickerValue,
+  type GradientStop as PickerStop,
+} from "@tweakpad/ui/widgets";
+import { GradientPicker } from "@tweakpad/ui/widgets/react";
 
 import {
   ColorField,
@@ -14,11 +12,33 @@ import {
   type HistoryOptions,
 } from "@/components/sidebar/fields";
 import type { GradientStop } from "@/effects/layers/primitives";
-import { cn } from "@/lib/utils";
 
-// Linear gradient-stop editor shared by the Gradient and Spot panels. The track itself — stops,
-// midpoint diamonds, double-click to add, arrow-key nudging — has no library equivalent and stays
-// a custom surface; the controls around it (remove, color, location, opacity) are library fields.
+// Linear gradient-stop editor shared by the Gradient and Spot panels: the library Gradient picker
+// edits the stops on the track (press to add, drag stops and midpoints, remove, keyboard), and the
+// selected stop's color, location and opacity are library field rows composed below it.
+//
+// The picker addresses stops by index, as records `{ position 0–1, color, midpoint 0–1 }` sorted by
+// position; the app keeps `{ id, location 0–100, midpoint 1–99, opacity 0–100 }`. The adapter
+// below shows the store's stops to the picker (opacity folded into the color as alpha, so the
+// track previews it) and turns each proposal back into the store's add / remove / update actions
+// by comparing positions, which tells which stop moved, appeared or went away.
+
+type StopUpdate = Partial<Omit<GradientStop, "id">>;
+type NewStop = Omit<GradientStop, "id" | "midpoint"> & { midpoint?: number };
+
+const PERCENT = 100;
+// A midpoint the picker leaves out of a record: the two colors mix half and half mid-span.
+const EVEN_MIDPOINT = 0.5;
+const ALPHA_MAX = 255;
+// The picker keeps positions and midpoints to four decimals (normalizeGradientStops).
+const PICKER_RESOLUTION = 10_000;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const HEX_COLOR_WITH_ALPHA = /^(#[0-9a-f]{6})([0-9a-f]{2})?$/i;
+
+// Changes proposed during a pointer gesture: a press on the track adds a stop, then drags it.
+const GESTURE_REASONS: ReadonlySet<string> = new Set(["drag", "track-press"]);
+// Proposals that restore the stops from before a gesture (Escape, pointer cancel); no commit follows.
+const CANCEL_REASONS: ReadonlySet<string> = new Set(["escape-key", "pointer"]);
 
 const PERCENT_FORMAT: Intl.NumberFormatOptions = {
   maximumFractionDigits: 0,
@@ -26,145 +46,143 @@ const PERCENT_FORMAT: Intl.NumberFormatOptions = {
   unit: "percent",
 };
 
-function sortStops(stops: GradientStop[]) {
+function sortStops(stops: readonly GradientStop[]) {
   return [...stops].sort(
     (firstStop, secondStop) => firstStop.location - secondStop.location,
   );
 }
 
-function clampPercent(value: number) {
-  return Math.min(100, Math.max(0, value));
-}
-
-function clampMidpoint(value: number) {
-  return Math.min(99, Math.max(1, value));
-}
-
-function hexToRgb(color: string): [number, number, number] {
-  const hexColor = color.replace("#", "");
-
-  if (!/^[0-9a-fA-F]{6}$/.test(hexColor)) {
-    return [255, 255, 255];
+function toPickerColor(stop: GradientStop) {
+  if (stop.opacity >= PERCENT || !HEX_COLOR.test(stop.color)) {
+    return stop.color;
   }
 
-  return [0, 2, 4].map((offset) =>
-    Number.parseInt(hexColor.slice(offset, offset + 2), 16),
-  ) as [number, number, number];
+  const alpha = Math.round((Math.max(0, stop.opacity) / PERCENT) * ALPHA_MAX);
+
+  return `${stop.color}${alpha.toString(16).padStart(2, "0")}`;
 }
 
-function rgbToHex(color: [number, number, number]) {
-  return `#${color.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
-}
-
-function mix(firstValue: number, secondValue: number, amount: number) {
-  return firstValue + (secondValue - firstValue) * amount;
-}
-
-function remapMidpoint(localT: number, midpoint: number) {
-  if (localT <= midpoint) {
-    return localT / Math.max(midpoint * 2, 0.00001);
-  }
-
-  return 0.5 + (localT - midpoint) / Math.max((1 - midpoint) * 2, 0.00001);
-}
-
-function gradientStopToCss(stop: GradientStop) {
-  const [red, green, blue] = hexToRgb(stop.color);
-
-  return `rgb(${red} ${green} ${blue} / ${clampPercent(stop.opacity)}%) ${stop.location}%`;
-}
-
-function getSegmentMidpointLocation(
-  currentStop: GradientStop,
-  nextStop: GradientStop,
-) {
-  const span = nextStop.location - currentStop.location;
-
-  return (
-    currentStop.location + span * (clampMidpoint(currentStop.midpoint) / 100)
+/** The picker's records for stops already sorted by location, index for index. */
+function toPickerStops(sortedStops: readonly GradientStop[]) {
+  return normalizeGradientStops(
+    sortedStops.map((stop) => ({
+      color: toPickerColor(stop),
+      midpoint: stop.midpoint / PERCENT,
+      position: stop.location / PERCENT,
+    })),
   );
 }
 
-function getGradientBackground(stops: GradientStop[]) {
-  const sortedStops = sortStops(stops);
-  const entries = sortedStops.flatMap((stop, stopIndex) => {
-    const nextStop = sortedStops[stopIndex + 1];
+/** A picker fraction (0–1, four decimals) as the app's percent. */
+function toPercent(fraction: number) {
+  return (
+    Math.round(fraction * PICKER_RESOLUTION) / (PICKER_RESOLUTION / PERCENT)
+  );
+}
 
-    return nextStop
-      ? [
-          gradientStopToCss(stop),
-          `${getSegmentMidpointLocation(stop, nextStop)}%`,
-        ]
-      : [gradientStopToCss(stop)];
+/** The color and opacity of a stop the picker sampled (`#rrggbb` or `#rrggbbaa`). */
+function fromPickerColor(color: string) {
+  const match = HEX_COLOR_WITH_ALPHA.exec(color);
+
+  if (!match) {
+    return null;
+  }
+
+  return {
+    color: match[1].toLowerCase(),
+    opacity: match[2]
+      ? Math.round((Number.parseInt(match[2], 16) / ALPHA_MAX) * PERCENT)
+      : PERCENT,
+  };
+}
+
+function without<T>(items: readonly T[], index: number) {
+  return items.filter((_, itemIndex) => itemIndex !== index);
+}
+
+function samePositions(first: readonly number[], second: readonly number[]) {
+  return (
+    first.length === second.length &&
+    first.every((position, index) => position === second[index])
+  );
+}
+
+/** Indexes to try first: `preferred` (the selected stop), then the rest in order. */
+function preferredOrder(length: number, preferred: number) {
+  const indexes = Array.from({ length }, (_, index) => index);
+
+  return preferred >= 0 && preferred < length
+    ? [preferred, ...without(indexes, preferred)]
+    : indexes;
+}
+
+/**
+ * Tracks one pointer gesture on the picker. A gesture change opens the interaction (once) and is
+ * reported as `skip`; the picker's commit, a cancel, or the pointer release closes it. Other
+ * changes (keys, the remove Button) are single checkpoints.
+ */
+function useGestureHistory(onStart: () => void, onEnd: () => void) {
+  const activeRef = useRef(false);
+  const callbacksRef = useRef({ onEnd, onStart });
+
+  useEffect(() => {
+    callbacksRef.current = { onEnd, onStart };
   });
 
-  return `linear-gradient(90deg, ${entries.join(", ")})`;
+  const gesture = useMemo(() => {
+    // The picker commits after it settles; the release only closes a gesture no commit follows.
+    const release = () => {
+      window.setTimeout(end, 0);
+    };
+    const end = () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+
+      if (!activeRef.current) {
+        return;
+      }
+
+      activeRef.current = false;
+      callbacksRef.current.onEnd();
+    };
+
+    return {
+      end,
+      historyFor(reason: string): HistoryOptions["history"] {
+        if (!GESTURE_REASONS.has(reason)) {
+          return activeRef.current ? "skip" : "checkpoint";
+        }
+
+        if (!activeRef.current) {
+          activeRef.current = true;
+          callbacksRef.current.onStart();
+          window.addEventListener("pointerup", release);
+          window.addEventListener("pointercancel", release);
+        }
+
+        return "skip";
+      },
+    };
+  }, []);
+
+  useEffect(() => gesture.end, [gesture]);
+
+  return gesture;
 }
-
-function sampleStopColor(stops: GradientStop[], location: number) {
-  const sortedStops = sortStops(stops);
-  const firstStop = sortedStops[0];
-  const lastStop = sortedStops[sortedStops.length - 1];
-
-  if (!firstStop) {
-    return "#ffffff";
-  }
-
-  if (location <= firstStop.location) {
-    return firstStop.color;
-  }
-
-  if (lastStop && location >= lastStop.location) {
-    return lastStop.color;
-  }
-
-  for (let stopIndex = 0; stopIndex < sortedStops.length - 1; stopIndex += 1) {
-    const currentStop = sortedStops[stopIndex];
-    const nextStop = sortedStops[stopIndex + 1];
-
-    if (location < currentStop.location || location > nextStop.location) {
-      continue;
-    }
-
-    const span = nextStop.location - currentStop.location;
-    const localT = span <= 0 ? 0 : (location - currentStop.location) / span;
-    const midpointT = remapMidpoint(
-      localT,
-      clampMidpoint(currentStop.midpoint) / 100,
-    );
-    const currentColor = hexToRgb(currentStop.color);
-    const nextColor = hexToRgb(nextStop.color);
-
-    return rgbToHex([
-      mix(currentColor[0], nextColor[0], midpointT),
-      mix(currentColor[1], nextColor[1], midpointT),
-      mix(currentColor[2], nextColor[2], midpointT),
-    ]);
-  }
-
-  return lastStop?.color ?? firstStop.color;
-}
-
-type DragListeners = {
-  end: (event: globalThis.PointerEvent) => void;
-  move: (event: globalThis.PointerEvent) => void;
-};
 
 export type GradientStopEditorProps = {
-  /** Reads the stops straight from the store, so a midpoint drag follows the latest layout. */
+  /** Reads the stops straight from the store, so each proposal is applied to the latest layout. */
   getLatestStops: () => GradientStop[];
-  /** Names the handles and actions: "Gradient" → "Gradient stop 40%", "Remove selected gradient stop". */
+  /** Names the picker and its actions: "Gradient" → "Gradient: Stop 1 of 3", "Remove selected gradient stop". */
   noun: string;
-  onAddStop: (
-    stop: Omit<GradientStop, "id" | "midpoint"> & { midpoint?: number },
-  ) => void;
+  onAddStop: (stop: NewStop) => void;
   onInteractionEnd: () => void;
   onInteractionStart: () => void;
   onRemoveStop: (id: string) => void;
   onSelectStop: (id: string) => void;
   onUpdateStop: (
     id: string,
-    update: Partial<Omit<GradientStop, "id">>,
+    update: StopUpdate,
     options?: HistoryOptions,
   ) => void;
   selectedStopId: string | null | undefined;
@@ -183,285 +201,145 @@ export function GradientStopEditor({
   selectedStopId,
   stops,
 }: GradientStopEditorProps) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const activeMidpointDragRef = useRef<{
-    id: string;
-    pointerId: number;
+  const gesture = useGestureHistory(onInteractionStart, onInteractionEnd);
+  // The ids, index for index, of the picker's latest proposal, valid while the store still holds
+  // the stops that proposal produced; the selection the picker proposes next refers to it.
+  const alignedRef = useRef<{
+    ids: readonly string[];
+    stops: readonly GradientStop[];
   } | null>(null);
-  const activeStopDragRef = useRef<{ id: string; pointerId: number } | null>(
-    null,
+  const sortedStops = useMemo(() => sortStops(stops), [stops]);
+  const pickerStops = useMemo(() => toPickerStops(sortedStops), [sortedStops]);
+  const strings = useMemo(
+    () => ({ remove: `Remove selected ${noun.toLowerCase()} stop` }),
+    [noun],
   );
-  const midpointDragListenersRef = useRef<DragListeners | null>(null);
-  const stopDragListenersRef = useRef<DragListeners | null>(null);
   const selectedStop =
-    stops.find((stop) => stop.id === selectedStopId) ?? stops[0];
-  const sortedStops = sortStops(stops);
-  const canRemoveStop = stops.length > 2;
-  const trackBackground = getGradientBackground(stops);
-  const lowerNoun = noun.toLowerCase();
+    stops.find((stop) => stop.id === selectedStopId) ?? sortedStops[0];
+  const selectedIndex = selectedStop ? sortedStops.indexOf(selectedStop) : -1;
 
-  const getLocationFromPointer = (clientX: number) => {
-    const track = trackRef.current;
+  const applyProposal = (proposal: GradientPickerValue, reason: string) => {
+    const history = gesture.historyFor(reason);
+    const options: HistoryOptions = { history };
+    const current = sortStops(getLatestStops());
+    const currentIds = current.map((stop) => stop.id);
+    const currentRecords = toPickerStops(current);
+    const currentPositions = currentRecords.map((stop) => stop.position);
+    const next = normalizeGradientStops(proposal as readonly PickerStop[]);
+    const nextPositions = next.map((stop) => stop.position);
+    const preferred = currentIds.indexOf(selectedStopId ?? "");
+    let ids: readonly string[] = currentIds;
 
-    if (!track) {
-      return null;
-    }
+    if (next.length === current.length + 1) {
+      // A press on the track added a stop in the gradient's own color there.
+      // The picker places a new stop after any at the same position, so look from the end.
+      const added = next
+        .map((_, index) => index)
+        .reverse()
+        .find((index) =>
+          samePositions(currentPositions, without(nextPositions, index)),
+        );
 
-    const rect = track.getBoundingClientRect();
-    const rawLocation = ((clientX - rect.left) / rect.width) * 100;
+      if (added !== undefined) {
+        const record = next[added];
+        const sampled = fromPickerColor(record.color) ?? {
+          color: record.color,
+          opacity: PERCENT,
+        };
 
-    return Math.round(clampPercent(rawLocation));
-  };
+        onAddStop({ ...sampled, location: toPercent(record.position) });
 
-  const updateStopFromPointer = (id: string, clientX: number) => {
-    const nextLocation = getLocationFromPointer(clientX);
+        const newId = getLatestStops().find(
+          (stop) => !currentIds.includes(stop.id),
+        )?.id;
 
-    if (nextLocation === null) {
-      return;
-    }
-
-    onUpdateStop(id, { location: nextLocation }, { history: "skip" });
-  };
-
-  const getMidpointFromPointer = (
-    currentStop: GradientStop,
-    nextStop: GradientStop,
-    clientX: number,
-  ) => {
-    const location = getLocationFromPointer(clientX);
-    const span = nextStop.location - currentStop.location;
-
-    if (location === null || span <= 0) {
-      return null;
-    }
-
-    return clampMidpoint(
-      Math.round(((location - currentStop.location) / span) * 100),
-    );
-  };
-
-  const updateMidpointFromPointer = (
-    currentStop: GradientStop,
-    nextStop: GradientStop,
-    clientX: number,
-  ) => {
-    const midpoint = getMidpointFromPointer(currentStop, nextStop, clientX);
-
-    if (midpoint === null) {
-      return;
-    }
-
-    onUpdateStop(currentStop.id, { midpoint }, { history: "skip" });
-  };
-
-  const handleTrackDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    const target = event.target;
-    const location = getLocationFromPointer(event.clientX);
-
-    if (
-      location === null ||
-      (target instanceof Element &&
-        target.closest(
-          `button[aria-label^="${noun} stop"], button[aria-label^="${noun} midpoint"]`,
-        ))
-    ) {
-      return;
-    }
-
-    onAddStop({
-      color: sampleStopColor(stops, location),
-      location,
-      opacity: selectedStop?.opacity ?? 100,
-    });
-  };
-
-  const clearDragListeners = (listenersRef: {
-    current: DragListeners | null;
-  }) => {
-    const listeners = listenersRef.current;
-
-    if (!listeners) {
-      return;
-    }
-
-    document.removeEventListener("pointermove", listeners.move);
-    document.removeEventListener("pointerup", listeners.end);
-    document.removeEventListener("pointercancel", listeners.end);
-    listenersRef.current = null;
-  };
-
-  const handleStopPointerDown = (
-    event: PointerEvent<HTMLButtonElement>,
-    id: string,
-  ) => {
-    event.preventDefault();
-    clearDragListeners(stopDragListenersRef);
-    activeStopDragRef.current = { id, pointerId: event.pointerId };
-    onSelectStop(id);
-    onInteractionStart();
-    updateStopFromPointer(id, event.clientX);
-
-    const move = (nativeEvent: globalThis.PointerEvent) => {
-      const activeDrag = activeStopDragRef.current;
-
-      if (!activeDrag || activeDrag.pointerId !== nativeEvent.pointerId) {
-        return;
+        if (newId) {
+          ids = [
+            ...currentIds.slice(0, added),
+            newId,
+            ...currentIds.slice(added),
+          ];
+        }
       }
-
-      nativeEvent.preventDefault();
-      updateStopFromPointer(activeDrag.id, nativeEvent.clientX);
-    };
-
-    const end = (nativeEvent: globalThis.PointerEvent) => {
-      const activeDrag = activeStopDragRef.current;
-
-      if (!activeDrag || activeDrag.pointerId !== nativeEvent.pointerId) {
-        return;
-      }
-
-      activeStopDragRef.current = null;
-      clearDragListeners(stopDragListenersRef);
-      onInteractionEnd();
-    };
-
-    stopDragListenersRef.current = { end, move };
-    document.addEventListener("pointermove", move, { passive: false });
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
-  };
-
-  const handleMidpointPointerDown = (
-    event: PointerEvent<HTMLButtonElement>,
-    currentStop: GradientStop,
-    nextStop: GradientStop,
-  ) => {
-    event.preventDefault();
-    clearDragListeners(midpointDragListenersRef);
-    activeMidpointDragRef.current = {
-      id: currentStop.id,
-      pointerId: event.pointerId,
-    };
-    onInteractionStart();
-    updateMidpointFromPointer(currentStop, nextStop, event.clientX);
-
-    const move = (nativeEvent: globalThis.PointerEvent) => {
-      const activeDrag = activeMidpointDragRef.current;
-
-      if (!activeDrag || activeDrag.pointerId !== nativeEvent.pointerId) {
-        return;
-      }
-
-      const latestStops = sortStops(getLatestStops());
-      const latestCurrentStop = latestStops.find(
-        (stop) => stop.id === activeDrag.id,
+    } else if (next.length === current.length - 1) {
+      // The remove Button, or Delete on a focused stop.
+      const removed = preferredOrder(current.length, preferred).find((index) =>
+        samePositions(without(currentPositions, index), nextPositions),
       );
-      const latestCurrentIndex = latestCurrentStop
-        ? latestStops.indexOf(latestCurrentStop)
-        : -1;
-      const latestNextStop =
-        latestCurrentIndex >= 0
-          ? latestStops[latestCurrentIndex + 1]
-          : undefined;
 
-      if (!latestCurrentStop || !latestNextStop) {
-        return;
+      if (removed !== undefined) {
+        onRemoveStop(currentIds[removed]);
+        ids = without(currentIds, removed);
       }
+    } else if (next.length === current.length) {
+      if (samePositions(currentPositions, nextPositions)) {
+        // Midpoints moved; positions stay, so indexes line up.
+        next.forEach((record, index) => {
+          const midpoint = record.midpoint ?? EVEN_MIDPOINT;
 
-      nativeEvent.preventDefault();
-      updateMidpointFromPointer(
-        latestCurrentStop,
-        latestNextStop,
-        nativeEvent.clientX,
-      );
-    };
+          if (midpoint !== (currentRecords[index].midpoint ?? EVEN_MIDPOINT)) {
+            onUpdateStop(
+              currentIds[index],
+              { midpoint: toPercent(midpoint) },
+              options,
+            );
+          }
+        });
+      } else {
+        // One stop moved (the dragged or focused one, which the picker keeps selected), possibly
+        // past its neighbors; it keeps its color and midpoint.
+        for (const from of preferredOrder(current.length, preferred)) {
+          const rest = without(currentPositions, from);
+          const candidates = next
+            .map((_, index) => index)
+            .filter((index) =>
+              samePositions(rest, without(nextPositions, index)),
+            );
+          const to =
+            candidates.find(
+              (index) => next[index].color === currentRecords[from].color,
+            ) ?? candidates[0];
 
-    const end = (nativeEvent: globalThis.PointerEvent) => {
-      const activeDrag = activeMidpointDragRef.current;
+          if (to !== undefined) {
+            onUpdateStop(
+              currentIds[from],
+              { location: toPercent(next[to].position) },
+              options,
+            );
 
-      if (!activeDrag || activeDrag.pointerId !== nativeEvent.pointerId) {
-        return;
+            const restIds = without(currentIds, from);
+
+            ids = [
+              ...restIds.slice(0, to),
+              currentIds[from],
+              ...restIds.slice(to),
+            ];
+            break;
+          }
+        }
       }
+    }
 
-      activeMidpointDragRef.current = null;
-      clearDragListeners(midpointDragListenersRef);
-      onInteractionEnd();
-    };
+    alignedRef.current = { ids, stops: getLatestStops() };
 
-    midpointDragListenersRef.current = { end, move };
-    document.addEventListener("pointermove", move, { passive: false });
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
+    if (CANCEL_REASONS.has(reason)) {
+      gesture.end();
+    }
   };
 
-  const KEY_CHANGE: Record<string, number> = {
-    ArrowDown: -1,
-    ArrowLeft: -1,
-    ArrowRight: 1,
-    ArrowUp: 1,
+  const selectIndex = (index: number) => {
+    const latest = getLatestStops();
+    const aligned = alignedRef.current;
+    const ids =
+      aligned && aligned.stops === latest
+        ? aligned.ids
+        : sortStops(latest).map((stop) => stop.id);
+    const id = ids[index];
+
+    if (id) {
+      onSelectStop(id);
+    }
   };
-
-  const handleMidpointKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    currentStop: GradientStop,
-  ) => {
-    if (event.key === "Home") {
-      event.preventDefault();
-      onUpdateStop(currentStop.id, { midpoint: 1 });
-      return;
-    }
-
-    if (event.key === "End") {
-      event.preventDefault();
-      onUpdateStop(currentStop.id, { midpoint: 99 });
-      return;
-    }
-
-    const change = KEY_CHANGE[event.key];
-
-    if (change === undefined) {
-      return;
-    }
-
-    event.preventDefault();
-    onUpdateStop(currentStop.id, { midpoint: currentStop.midpoint + change });
-  };
-
-  const handleStopKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    stop: GradientStop,
-  ) => {
-    if (event.key === "Home") {
-      event.preventDefault();
-      onSelectStop(stop.id);
-      onUpdateStop(stop.id, { location: 0 });
-      return;
-    }
-
-    if (event.key === "End") {
-      event.preventDefault();
-      onSelectStop(stop.id);
-      onUpdateStop(stop.id, { location: 100 });
-      return;
-    }
-
-    const change = KEY_CHANGE[event.key];
-
-    if (change === undefined) {
-      return;
-    }
-
-    event.preventDefault();
-    onSelectStop(stop.id);
-    onUpdateStop(stop.id, { location: stop.location + change });
-  };
-
-  useEffect(
-    () => () => {
-      clearDragListeners(stopDragListenersRef);
-      clearDragListeners(midpointDragListenersRef);
-    },
-    [],
-  );
 
   if (!selectedStop) {
     return null;
@@ -469,76 +347,22 @@ export function GradientStopEditor({
 
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-        <div className="h-10 px-3">
-          <div
-            ref={trackRef}
-            className="relative h-full"
-            onDoubleClick={handleTrackDoubleClick}
-          >
-            <div className="transparent-checker-sm absolute top-3 right-0 left-0 h-3 overflow-hidden rounded-full border">
-              <div className="h-full" style={{ background: trackBackground }} />
-            </div>
-            {sortedStops.slice(0, -1).map((stop, stopIndex) => {
-              const nextStop = sortedStops[stopIndex + 1];
-              const midpointLocation = getSegmentMidpointLocation(
-                stop,
-                nextStop,
-              );
-
-              return (
-                <button
-                  aria-label={`${noun} midpoint ${Math.round(stop.location)}% to ${Math.round(nextStop.location)}%`}
-                  aria-valuemax={99}
-                  aria-valuemin={1}
-                  aria-valuenow={Math.round(clampMidpoint(stop.midpoint))}
-                  className="gradient-midpoint-handle absolute top-0 size-2 -translate-x-1/2 touch-none rotate-45"
-                  key={`${stop.id}-${nextStop.id}`}
-                  onKeyDown={(event) => handleMidpointKeyDown(event, stop)}
-                  onPointerDown={(event) =>
-                    handleMidpointPointerDown(event, stop, nextStop)
-                  }
-                  role="slider"
-                  style={{ left: `${midpointLocation}%` }}
-                  type="button"
-                />
-              );
-            })}
-            {sortedStops.map((stop) => (
-              <button
-                aria-label={`${noun} stop ${Math.round(stop.location)}%`}
-                aria-valuemax={100}
-                aria-valuemin={0}
-                aria-valuenow={Math.round(stop.location)}
-                className={cn(
-                  "gradient-stop-handle absolute top-2.5 size-4 -translate-x-1/2 touch-none rounded-full",
-                  stop.id === selectedStop.id &&
-                    "gradient-stop-handle-selected",
-                )}
-                key={stop.id}
-                onClick={() => onSelectStop(stop.id)}
-                onKeyDown={(event) => handleStopKeyDown(event, stop)}
-                onPointerDown={(event) => handleStopPointerDown(event, stop.id)}
-                role="slider"
-                style={{
-                  backgroundColor: stop.color,
-                  left: `${stop.location}%`,
-                }}
-                type="button"
-              />
-            ))}
-          </div>
-        </div>
-        <Button
-          disabled={!canRemoveStop}
-          onClick={() => onRemoveStop(selectedStop.id)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Trash2 aria-hidden slot="icon-start" />
-          {`Remove selected ${lowerNoun} stop`}
-        </Button>
-      </div>
+      <GradientPicker
+        interpolation="srgb"
+        label={noun}
+        onSelectionChange={(event) => selectIndex(event.detail.value)}
+        onValueChange={(event) =>
+          applyProposal(event.detail.value, event.detail.reason)
+        }
+        onValueCommitted={(event) => {
+          if (GESTURE_REASONS.has(event.detail.reason)) {
+            gesture.end();
+          }
+        }}
+        selected={selectedIndex}
+        strings={strings}
+        value={pickerStops}
+      />
 
       <ColorField
         label="Color"

@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 
-import { Button, Field, Select } from "@tweakpad/ui/react";
+import type { FieldGroupConstraint } from "@tweakpad/ui";
+import {
+  Alert,
+  AspectRatio,
+  Button,
+  EmptyState,
+  Field,
+  FieldGroup,
+  Input,
+  InputGroup,
+  Select,
+  Skeleton,
+  Stack,
+} from "@tweakpad/ui/react";
+import { ImageEditor } from "@tweakpad/ui/widgets/react";
 
 import { SliderField } from "@/components/sidebar/fields";
-import { ImagePreview } from "@/components/common/image-preview";
-import {
-  Point2Input,
-  type LockPair,
-  type Point2Value,
-  type PointInputChangeOptions,
-} from "@/components/ui/composables/point-input";
 import { createSkyboxManifest } from "@/effects/skybox-manifest";
 import {
   disposeSkyboxImageTextures,
@@ -41,7 +48,8 @@ const MIN_EXPORT_WIDTH = 256;
 const MAX_EXPORT_WIDTH = 8192;
 const MIN_EXPORT_HEIGHT = 128;
 const MAX_EXPORT_HEIGHT = 4096;
-const DIMENSIONS_LOCK_PAIR: LockPair = ["x", "y"];
+// An equirectangular panorama spans 360° by 180°: width is twice the height.
+const EQUIRECT_RATIO = 2;
 // Image export flattens the starfield to a static texture, so the quality setting (a runtime memory
 // budget) no longer applies — always bake at the highest quality for the sharpest result.
 const IMAGE_EXPORT_STARFIELD_QUALITY: SkyboxStarfieldQuality = "high";
@@ -94,9 +102,61 @@ function matchPresetValue(width: number, height: number) {
   return preset?.value ?? CUSTOM_PRESET_VALUE;
 }
 
-function isDimensionsLocked(lockedPairs: LockPair[]) {
-  return lockedPairs.some((pair) => pair[0] === "x" && pair[1] === "y");
+type Dimension = "height" | "width";
+
+type DimensionField = {
+  dimension: Dimension;
+  label: string;
+  max: number;
+  min: number;
+  prefix: string;
+  step: number;
+};
+
+// Width steps by 2 so a locked height (width / 2) stays a whole pixel.
+const DIMENSION_FIELDS: DimensionField[] = [
+  {
+    dimension: "width",
+    label: "Width",
+    max: MAX_EXPORT_WIDTH,
+    min: MIN_EXPORT_WIDTH,
+    prefix: "W",
+    step: 2,
+  },
+  {
+    dimension: "height",
+    label: "Height",
+    max: MAX_EXPORT_HEIGHT,
+    min: MIN_EXPORT_HEIGHT,
+    prefix: "H",
+    step: 1,
+  },
+];
+
+// Holds the output at 2:1 while engaged: editing one side writes the other.
+function createEquirectConstraint(engaged: boolean): FieldGroupConstraint {
+  return {
+    engaged,
+    label: "Keep 2:1 ratio",
+    members: ["width", "height"],
+    rule: ({ source, values }) => {
+      const value = values[source];
+
+      if (!Number.isFinite(value)) {
+        return undefined;
+      }
+
+      return source === 0
+        ? [undefined, value / EQUIRECT_RATIO]
+        : [value * EQUIRECT_RATIO, undefined];
+    },
+  };
 }
+
+const PREVIEW_CONTROLS = ["zoom", "fit", "reset"] as const;
+
+// Two equal columns once the dialog is wide enough.
+const COLUMN_STYLE = { flex: "1 1 0", minInlineSize: 0 };
 
 function formatExportTimestamp(date = new Date()) {
   const pad = (value: number) => value.toString().padStart(2, "0");
@@ -199,10 +259,13 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
     height: DEFAULT_PRESET.height,
     width: DEFAULT_PRESET.width,
   });
-  const [lockedPairs, setLockedPairs] = useState<LockPair[]>([
-    DIMENSIONS_LOCK_PAIR,
-  ]);
-  const [preset, setPreset] = useState(DEFAULT_PRESET.value);
+  const [sizeLocked, setSizeLocked] = useState(true);
+  // The text of the size value being typed, so partial input is not reformatted mid-edit.
+  const [sizeDraft, setSizeDraft] = useState<{
+    dimension: Dimension;
+    text: string;
+  } | null>(null);
+  const focusedDimensionRef = useRef<Dimension | null>(null);
   const [format, setFormat] = useState(DEFAULT_EXPORTER_ID);
   const [quality, setQuality] = useState(1);
   const [exporterSelects, setExporterSelects] = useState<
@@ -219,6 +282,11 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
   const skyGeometryType = useWorkspaceStore((state) => state.skyGeometryType);
   const exportWidth = clampWidth(dimensions.width);
   const exportHeight = clampHeight(dimensions.height);
+  const preset = matchPresetValue(exportWidth, exportHeight);
+  const sizeConstraints = useMemo(
+    () => [createEquirectConstraint(sizeLocked)],
+    [sizeLocked],
+  );
   const manifest = useMemo(
     () => createSkyboxManifest(effectLayers, null, { type: skyGeometryType }),
     [effectLayers, skyGeometryType],
@@ -486,33 +554,45 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
     };
   }, [exportWidth, exportHeight, manifest]);
 
-  function applyDimensions(width: number, height: number) {
-    const nextWidth = clampWidth(width);
-    const nextHeight = clampHeight(height);
-
-    setDimensions({ height: nextHeight, width: nextWidth });
-    setPreset(matchPresetValue(nextWidth, nextHeight));
-  }
-
-  function handleDimensionsChange(
-    next: Point2Value,
-    options?: PointInputChangeOptions,
-  ) {
-    if (isDimensionsLocked(lockedPairs)) {
-      if (options?.sourceAxis === "y") {
-        const nextWidth = clampWidth(clampHeight(next.y) * 2);
-
-        applyDimensions(nextWidth, Math.round(nextWidth / 2));
-        return;
-      }
-
-      const nextWidth = clampWidth(next.x);
-
-      applyDimensions(nextWidth, Math.round(nextWidth / 2));
-      return;
+  // Every complete number applies live (the bake clamps it); the 2:1 constraint writes the other
+  // side through its own change. Leaving the field settles both sides into range.
+  function handleDimensionChange(dimension: Dimension, text: string) {
+    if (focusedDimensionRef.current === dimension) {
+      setSizeDraft({ dimension, text });
     }
 
-    applyDimensions(next.x, next.y);
+    const value = Number(text);
+
+    if (/\d$/.test(text.trim()) && Number.isFinite(value)) {
+      const next = Math.round(value);
+
+      // The constraint only follows typed input; a stepper press or an Arrow key changes the Input
+      // without an `input` event. While locked, the side being edited also writes the other one.
+      if (sizeLocked && focusedDimensionRef.current === dimension) {
+        setDimensions(
+          dimension === "width"
+            ? { height: Math.round(next / EQUIRECT_RATIO), width: next }
+            : { height: next, width: next * EQUIRECT_RATIO },
+        );
+      } else {
+        setDimensions((current) => ({ ...current, [dimension]: next }));
+      }
+    }
+  }
+
+  function settleDimensions() {
+    focusedDimensionRef.current = null;
+    setSizeDraft(null);
+    setDimensions((current) => {
+      const width = clampWidth(current.width);
+
+      return {
+        height: sizeLocked
+          ? Math.round(width / EQUIRECT_RATIO)
+          : clampHeight(current.height),
+        width,
+      };
+    });
   }
 
   function handlePresetChange(value: string) {
@@ -526,9 +606,8 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
       return;
     }
 
-    setLockedPairs([DIMENSIONS_LOCK_PAIR]);
+    setSizeLocked(true);
     setDimensions({ height: nextPreset.height, width: nextPreset.width });
-    setPreset(nextPreset.value);
   }
 
   function handleFormatChange(value: string) {
@@ -631,151 +710,175 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
   }
 
   const exrUnavailable = Boolean(currentExporter?.hdr) && !gpuReady;
+  // "idle" only precedes the first (debounced) bake.
+  const isBaking = status === "idle" || status === "loading";
   const canSave = status === "ready" && !isSaving && !exrUnavailable;
 
   return (
     <>
-      <div className="grid min-w-0 gap-4">
-        <div className="grid min-w-0 gap-4">
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <Field legend="Resolution" legendScale="field">
-              <div className="grid gap-2" slot="group">
-                <Select
-                  label="Preset"
-                  onValueChange={(event) =>
-                    handlePresetChange(String(event.detail.value))
-                  }
-                  value={preset}
-                  variant="inline"
-                >
-                  {EXPORT_PRESETS.map((entry) => (
-                    <option key={entry.value} value={entry.value}>
-                      {entry.label}
-                    </option>
-                  ))}
-                  {preset === CUSTOM_PRESET_VALUE ? (
-                    <option value={CUSTOM_PRESET_VALUE}>
-                      Custom · {exportWidth}×{exportHeight}
-                    </option>
-                  ) : null}
-                </Select>
-
-                <Point2Input
-                  fields={{
-                    x: {
-                      label: "W",
-                      max: MAX_EXPORT_WIDTH,
-                      min: MIN_EXPORT_WIDTH,
-                      step: 2,
-                    },
-                    y: {
-                      label: "H",
-                      max: MAX_EXPORT_HEIGHT,
-                      min: MIN_EXPORT_HEIGHT,
-                      step: 1,
-                    },
-                  }}
-                  formatValue={(value) => String(Math.round(value))}
-                  label="Size"
-                  layout="vertical"
-                  locks={[
-                    {
-                      defaultLocked: true,
-                      optional: true,
-                      pair: DIMENSIONS_LOCK_PAIR,
-                    },
-                  ]}
-                  lockedPairs={lockedPairs}
-                  onLockedPairsChange={setLockedPairs}
-                  onValueChange={handleDimensionsChange}
-                  value={{ x: exportWidth, y: exportHeight }}
-                />
-              </div>
-            </Field>
-
-            <Field legend="Format" legendScale="field">
-              <div className="grid gap-2" slot="group">
-                <Select
-                  label="File type"
-                  onValueChange={(event) =>
-                    handleFormatChange(String(event.detail.value))
-                  }
-                  value={format}
-                  variant="inline"
-                >
-                  {EXPORTERS.map((exporter) => (
-                    <option
-                      disabled={exporter.hdr && !gpuReady}
-                      key={exporter.id}
-                      value={exporter.id}
-                    >
-                      {exporter.label}
-                      {exporter.hdr && !gpuReady ? " · needs WebGPU" : ""}
-                    </option>
-                  ))}
-                </Select>
-
-                {currentExporter?.quality ? (
-                  <SliderField
-                    format={QUALITY_FORMAT}
-                    label="Quality"
-                    max={currentExporter.quality.max}
-                    min={currentExporter.quality.min}
-                    onValueChange={(value) => setQuality(value)}
-                    step={currentExporter.quality.step}
-                    value={quality}
-                  />
-                ) : null}
-
-                {currentExporter?.selects?.map((select) => (
-                  <Select
-                    key={select.id}
-                    label={select.label}
-                    onValueChange={(event) =>
-                      setExporterSelects((current) => ({
-                        ...current,
-                        [select.id]: String(event.detail.value),
-                      }))
-                    }
-                    value={exporterSelects[select.id] ?? select.default}
-                    variant="inline"
-                  >
-                    {select.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
+      <Stack gap={4}>
+        <Stack direction={{ sm: "row", xs: "column" }} gap={4}>
+          <Field legend="Resolution" legendScale="field" style={COLUMN_STYLE}>
+            <Stack gap={2} slot="group">
+              <Select
+                label="Preset"
+                onValueChange={(event) =>
+                  handlePresetChange(String(event.detail.value))
+                }
+                value={preset}
+                variant="inline"
+              >
+                {EXPORT_PRESETS.map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
                 ))}
-
-                {currentExporter?.hdr ? (
-                  <span className="text-xs text-muted-foreground">
-                    HDR · linear float. Preview shown in SDR.
-                  </span>
+                {preset === CUSTOM_PRESET_VALUE ? (
+                  <option value={CUSTOM_PRESET_VALUE}>
+                    Custom · {exportWidth}×{exportHeight}
+                  </option>
                 ) : null}
-              </div>
-            </Field>
-          </div>
+              </Select>
 
-          <ImagePreview
-            alt="Baked skybox export preview"
-            className="aspect-[2/1] max-h-[55vh] min-h-48 w-full"
-            emptyState={
-              <span className="text-xs text-muted-foreground">No preview</span>
+              <FieldGroup
+                constraints={sizeConstraints}
+                expanded
+                label="Size"
+                onTpConstraintChange={(event) =>
+                  setSizeLocked(event.detail.value)
+                }
+                variant="inline"
+              >
+                {DIMENSION_FIELDS.map((field) => (
+                  <InputGroup key={field.dimension}>
+                    <span slot="prefix">{field.prefix}</span>
+                    <Input
+                      label={field.label}
+                      max={String(field.max)}
+                      min={String(field.min)}
+                      name={field.dimension}
+                      onBlur={settleDimensions}
+                      onFocus={() => {
+                        focusedDimensionRef.current = field.dimension;
+                      }}
+                      onValueChange={(event) =>
+                        handleDimensionChange(
+                          field.dimension,
+                          event.detail.value ?? "",
+                        )
+                      }
+                      precision={0}
+                      step={String(field.step)}
+                      type="number"
+                      value={
+                        sizeDraft?.dimension === field.dimension
+                          ? sizeDraft.text
+                          : String(dimensions[field.dimension])
+                      }
+                    />
+                    <span slot="suffix">px</span>
+                  </InputGroup>
+                ))}
+              </FieldGroup>
+            </Stack>
+          </Field>
+
+          <Field
+            description={
+              currentExporter?.hdr
+                ? "HDR · linear float. Preview shown in SDR."
+                : undefined
             }
-            naturalHeight={exportHeight}
-            naturalWidth={exportWidth}
-            src={previewUrl}
-            status={status === "loading" ? "loading" : "ready"}
-          />
-        </div>
+            legend="Format"
+            legendScale="field"
+            style={COLUMN_STYLE}
+          >
+            <Stack gap={2} slot="group">
+              <Select
+                label="File type"
+                onValueChange={(event) =>
+                  handleFormatChange(String(event.detail.value))
+                }
+                value={format}
+                variant="inline"
+              >
+                {EXPORTERS.map((exporter) => (
+                  <option
+                    disabled={exporter.hdr && !gpuReady}
+                    key={exporter.id}
+                    value={exporter.id}
+                  >
+                    {exporter.label}
+                    {exporter.hdr && !gpuReady ? " · needs WebGPU" : ""}
+                  </option>
+                ))}
+              </Select>
+
+              {currentExporter?.quality ? (
+                <SliderField
+                  format={QUALITY_FORMAT}
+                  label="Quality"
+                  max={currentExporter.quality.max}
+                  min={currentExporter.quality.min}
+                  onValueChange={(value) => setQuality(value)}
+                  step={currentExporter.quality.step}
+                  value={quality}
+                />
+              ) : null}
+
+              {currentExporter?.selects?.map((select) => (
+                <Select
+                  key={select.id}
+                  label={select.label}
+                  onValueChange={(event) =>
+                    setExporterSelects((current) => ({
+                      ...current,
+                      [select.id]: String(event.detail.value),
+                    }))
+                  }
+                  value={exporterSelects[select.id] ?? select.default}
+                  variant="inline"
+                >
+                  {select.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              ))}
+            </Stack>
+          </Field>
+        </Stack>
+
+        <AspectRatio
+          aria-busy={isBaking || undefined}
+          aria-label={isBaking ? "Rendering preview" : undefined}
+          ratio={EQUIRECT_RATIO}
+        >
+          {previewUrl ? (
+            <ImageEditor
+              alt="Baked skybox export preview"
+              controls={PREVIEW_CONTROLS}
+              crop="none"
+              fit="contain"
+              label="Export preview"
+              src={previewUrl}
+            >
+              <EmptyState slot="fallback" title="Preview could not be shown" />
+            </ImageEditor>
+          ) : isBaking ? (
+            <Skeleton />
+          ) : (
+            <EmptyState title="No preview" />
+          )}
+        </AspectRatio>
 
         {error ? (
-          <p className="text-xs text-destructive" role="alert">
+          <Alert announcement="polite" severity="danger" title="Export failed">
             {error}
-          </p>
+          </Alert>
         ) : null}
-      </div>
+      </Stack>
 
       <Button onClick={onCancel} slot="footer" variant="ghost">
         Cancel

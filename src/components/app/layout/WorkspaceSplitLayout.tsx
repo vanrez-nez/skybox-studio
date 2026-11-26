@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -11,12 +11,19 @@ type WorkspaceSplitLayoutProps = {
   children: ReactNode;
 };
 
+const GROUP_STYLE: CSSProperties = {
+  blockSize: "100%",
+  inlineSize: "100%",
+  minBlockSize: 0,
+  minInlineSize: 0,
+};
+
 // String sizes are percentages of the group; each panel host scrolls its own overflow.
 export function WorkspaceSplitLayout({ children }: WorkspaceSplitLayoutProps) {
   return (
     <ResizablePanelGroup
-      className="h-full min-h-0 w-full min-w-0"
       orientation="horizontal"
+      style={GROUP_STYLE}
     >
       <ResizablePanel defaultSize="80%" id="workspace-content" minSize="40%">
         {children}

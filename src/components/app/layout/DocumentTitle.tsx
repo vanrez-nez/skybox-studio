@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ChevronDown, Pencil } from "lucide-react";
 
 import type { TpInput } from "@tweakpad/ui";
@@ -32,6 +38,21 @@ function truncateTitle(title: string): string {
 
 // Identity control only: the active document's name (click to rename) plus a recents popover.
 // Every file action — New, Make a Copy, Open, Export, Load — lives in the File menu.
+const TITLE_STYLE: CSSProperties = {
+  alignItems: "center",
+  display: "flex",
+  justifySelf: "center",
+  minInlineSize: 0,
+};
+
+// A menu item has no trailing slot for details (only for a shortcut), so the relative time is
+// pushed to the item's end.
+const RECENT_TIME_STYLE: CSSProperties = {
+  color: "var(--tp-muted-foreground)",
+  marginInlineStart: "auto",
+  paddingInlineStart: "var(--tp-space-3)",
+};
+
 export function DocumentTitle({ onShowAll }: { onShowAll: () => void }) {
   const documents = useDocumentLibraryStore((state) => state.documents);
   const activeId = useDocumentLibraryStore((state) => state.activeId);
@@ -102,7 +123,7 @@ export function DocumentTitle({ onShowAll }: { onShowAll: () => void }) {
   }
 
   return (
-    <div className="flex min-w-0 items-center justify-self-center">
+    <div style={TITLE_STYLE}>
       <Button size="sm" title={activeTitle} variant="ghost" onClick={startEdit}>
         <Pencil aria-hidden slot="icon-start" />
         {truncateTitle(activeTitle)}
@@ -123,7 +144,7 @@ export function DocumentTitle({ onShowAll }: { onShowAll: () => void }) {
           >
             <span>{truncateTitle(entry.title)}</span>
             <Time
-              className="ms-auto ps-3 text-muted-foreground"
+              style={RECENT_TIME_STYLE}
               datetime={entry.updatedAt}
               mode="relative"
               numeric="always"

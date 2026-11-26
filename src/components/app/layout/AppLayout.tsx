@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 
 import { AppMenu } from "@/components/app/menu/AppMenu";
 import { SplashScreen } from "@/components/app/SplashScreen";
@@ -15,6 +15,26 @@ import { OpenDocumentDialog } from "../dialogs/OpenDocumentDialog";
 import { AppFooter } from "./AppFooter";
 import { DocumentTitle } from "./DocumentTitle";
 import { WorkspaceSplitLayout } from "./WorkspaceSplitLayout";
+
+// The app shell: a full-height column of header, workspace and status bar. The header is three
+// columns (1fr / auto / 1fr) so the document title stays truly centred regardless of menu width;
+// the trailing column is empty — the view switcher floats over the scene instead.
+const SHELL_STYLE: CSSProperties = {
+  blockSize: "100vh",
+  display: "flex",
+  flexDirection: "column",
+  inlineSize: "100%",
+  overflow: "hidden",
+};
+const HEADER_STYLE: CSSProperties = {
+  alignItems: "center",
+  background: "var(--tp-card)",
+  blockSize: "var(--tp-space-10)",
+  display: "grid",
+  gridTemplateColumns: "1fr auto 1fr",
+  paddingInline: "var(--tp-space-2)",
+};
+const MAIN_STYLE: CSSProperties = { display: "flex", flex: "1 1 0", minBlockSize: 0 };
 
 export function AppLayout() {
   const lastMenuEvent = useWorkspaceStore((state) => state.lastMenuEvent);
@@ -37,14 +57,13 @@ export function AppLayout() {
 
   return (
     <>
-      <div className="flex h-screen w-full flex-col overflow-hidden">
-        {/* 1fr / auto / 1fr so the document title stays truly centred regardless of menu width.
-            The trailing column is empty — the view switcher floats over the scene instead. */}
-        <header className="grid h-10 w-full grid-cols-[1fr_auto_1fr] items-center bg-card px-2">
+      {/* While the splash is up the app behind it is inert, so keyboard focus stays in the splash. */}
+      <div inert={splashOpen} style={SHELL_STYLE}>
+        <header style={HEADER_STYLE}>
           <AppMenu />
           <DocumentTitle onShowAll={() => setIsOpenDocumentOpen(true)} />
         </header>
-        <main className="flex min-h-0 flex-1">
+        <main style={MAIN_STYLE}>
           <WorkspaceSplitLayout>
             <WorkspaceViewport />
           </WorkspaceSplitLayout>

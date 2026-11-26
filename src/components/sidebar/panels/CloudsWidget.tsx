@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { Field, Select, Tabs } from "@tweakpad/ui/react";
+import { Field, Select, Stack, Tabs } from "@tweakpad/ui/react";
 
 import {
   ColorField,
@@ -100,28 +100,6 @@ function NumericSlider({
       step={step}
       value={value}
     />
-  );
-}
-
-function SwitchRow({
-  checked,
-  disabled = false,
-  label,
-  onCheckedChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  label: string;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <ToggleField
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={onCheckedChange}
-    >
-      {label}
-    </ToggleField>
   );
 }
 
@@ -236,7 +214,7 @@ export function CloudsWidget() {
 
     return (
       <Field legend={label} legendScale="field">
-        <div className="grid gap-2" slot="group">
+        <Stack gap={2} slot="group">
           <Select
             label="Direction reference"
             onValueChange={(event) => {
@@ -302,28 +280,32 @@ export function CloudsWidget() {
             step={0.1}
             value={angles.azimuth}
           />
-          <NumericSlider
-            label="Intensity"
-            max={100}
-            min={0}
-            onChange={(value, options) =>
-              update(
-                (params) =>
-                  cloudsOps.setLightIntensity(params, lightName, value),
-                options,
-              )
+          {/* A linked light source scales the intensity; the Field's description shows the
+              effective value under the row. */}
+          <Field
+            description={
+              source && source.intensityScale !== 1
+                ? `× ${source.intensityScale.toFixed(2)} = ${(
+                    light.intensity * source.intensityScale
+                  ).toFixed(2)}`
+                : undefined
             }
-            step={0.05}
-            value={light.intensity}
-          />
-          {source && source.intensityScale !== 1 ? (
-            <div className="flex items-center justify-end gap-1 font-mono text-xs text-muted-foreground">
-              <span>× {source.intensityScale.toFixed(2)} =</span>
-              <span className="text-foreground">
-                {(light.intensity * source.intensityScale).toFixed(2)}
-              </span>
-            </div>
-          ) : null}
+          >
+            <NumericSlider
+              label="Intensity"
+              max={100}
+              min={0}
+              onChange={(value, options) =>
+                update(
+                  (params) =>
+                    cloudsOps.setLightIntensity(params, lightName, value),
+                  options,
+                )
+              }
+              step={0.05}
+              value={light.intensity}
+            />
+          </Field>
           <ColorField
             label="Tint"
             onChange={(color) =>
@@ -336,17 +318,18 @@ export function CloudsWidget() {
             onChangeStart={beginHistoryTransaction}
             value={light.tint}
           />
-          <SwitchRow
+          <ToggleField
             checked={source?.rendersOwnDisc ? false : light.disc}
             disabled={Boolean(source?.rendersOwnDisc)}
-            label="Disc"
             onCheckedChange={(checked) =>
               update((params) =>
                 cloudsOps.setLightDisc(params, lightName, checked),
               )
             }
-          />
-        </div>
+          >
+            Disc
+          </ToggleField>
+        </Stack>
       </Field>
     );
   };
@@ -367,16 +350,17 @@ export function CloudsWidget() {
 
     return (
       <Field legend={label} legendScale="field">
-        <div className="grid gap-2" slot="group">
-          <SwitchRow
+        <Stack gap={2} slot="group">
+          <ToggleField
             checked={layer.enabled}
-            label="Enabled"
             onCheckedChange={(checked) =>
               update((params) =>
                 cloudsOps.setCloudLayerEnabled(params, layerName, checked),
               )
             }
-          />
+          >
+            Enabled
+          </ToggleField>
           {controls.map(({ key, label: controlLabel }) => (
             <NumericSlider
               key={key}
@@ -397,7 +381,7 @@ export function CloudsWidget() {
               {...CLOUDS_LAYER_LIMITS[key]}
             />
           ))}
-        </div>
+        </Stack>
       </Field>
     );
   };
@@ -485,55 +469,64 @@ export function CloudsWidget() {
           Field
         </button>
 
-        <TabPanel className="grid gap-2" value="atmosphere">
-          {atmosphereControls.map(({ key, label }) => (
-            <NumericSlider
-              key={key}
-              label={label}
-              onChange={(value, options) =>
-                update(
-                  (params) => cloudsOps.setRootParameter(params, key, value),
-                  options,
-                )
+        <TabPanel value="atmosphere">
+          <Stack gap={2}>
+            {atmosphereControls.map(({ key, label }) => (
+              <NumericSlider
+                key={key}
+                label={label}
+                onChange={(value, options) =>
+                  update(
+                    (params) => cloudsOps.setRootParameter(params, key, value),
+                    options,
+                  )
+                }
+                value={clouds[key]}
+                {...CLOUDS_ROOT_LIMITS[key]}
+              />
+            ))}
+          </Stack>
+        </TabPanel>
+
+        <TabPanel value="lights">
+          <Stack gap={4}>
+            {renderLight("sun", "Sun")}
+            {renderLight("moon", "Moon")}
+          </Stack>
+        </TabPanel>
+
+        <TabPanel value="clouds">
+          <Stack gap={4}>
+            {renderCloudLayer("cloudLow", "Low layer")}
+            {renderCloudLayer("cloudHigh", "High layer")}
+          </Stack>
+        </TabPanel>
+
+        <TabPanel value="field">
+          <Stack gap={2}>
+            {fieldControls.map(({ key, label }) => (
+              <NumericSlider
+                key={key}
+                label={label}
+                onChange={(value, options) =>
+                  update(
+                    (params) => cloudsOps.setFieldParameter(params, key, value),
+                    options,
+                  )
+                }
+                value={clouds.field[key]}
+                {...CLOUDS_FIELD_LIMITS[key]}
+              />
+            ))}
+            <ToggleField
+              checked={clouds.debugLayers}
+              onCheckedChange={(checked) =>
+                update((params) => cloudsOps.setDebugLayers(params, checked))
               }
-              value={clouds[key]}
-              {...CLOUDS_ROOT_LIMITS[key]}
-            />
-          ))}
-        </TabPanel>
-
-        <TabPanel className="grid gap-4" value="lights">
-          {renderLight("sun", "Sun")}
-          {renderLight("moon", "Moon")}
-        </TabPanel>
-
-        <TabPanel className="grid gap-4" value="clouds">
-          {renderCloudLayer("cloudLow", "Low layer")}
-          {renderCloudLayer("cloudHigh", "High layer")}
-        </TabPanel>
-
-        <TabPanel className="grid gap-2" value="field">
-          {fieldControls.map(({ key, label }) => (
-            <NumericSlider
-              key={key}
-              label={label}
-              onChange={(value, options) =>
-                update(
-                  (params) => cloudsOps.setFieldParameter(params, key, value),
-                  options,
-                )
-              }
-              value={clouds.field[key]}
-              {...CLOUDS_FIELD_LIMITS[key]}
-            />
-          ))}
-          <SwitchRow
-            checked={clouds.debugLayers}
-            label="Debug layers"
-            onCheckedChange={(checked) =>
-              update((params) => cloudsOps.setDebugLayers(params, checked))
-            }
-          />
+            >
+              Debug layers
+            </ToggleField>
+          </Stack>
         </TabPanel>
       </Tabs>
     </Widget>

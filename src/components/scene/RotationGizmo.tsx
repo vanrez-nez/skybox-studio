@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type MouseEvent,
   type PointerEvent,
   useEffect,
@@ -8,7 +9,6 @@ import {
 } from "react";
 import * as THREE from "three";
 
-import { cn } from "@/lib/utils";
 
 // Canvas bubble projection adapted from joezappie/three-orientation-gizmo (MIT).
 type QuaternionTuple = [number, number, number, number];
@@ -31,6 +31,41 @@ type Bubble = {
 };
 
 const GIZMO_SIZE = 90;
+// The hover ring sits outside the canvas: 3px wide, 99px across.
+const RING_WIDTH = 3;
+const RING_SIZE = 99;
+const CANVAS_STYLE: CSSProperties = {
+  borderRadius: "50%",
+  blockSize: GIZMO_SIZE,
+  cursor: "pointer",
+  display: "block",
+  inlineSize: GIZMO_SIZE,
+};
+
+function gizmoRootStyle(hovered: boolean, ringActive: boolean): CSSProperties {
+  return {
+    alignItems: "center",
+    background: `color-mix(in srgb, var(--tp-card) ${hovered ? 50 : 15}%, transparent)`,
+    blockSize: RING_SIZE,
+    border: `${RING_WIDTH}px solid ${
+      !hovered
+        ? "transparent"
+        : ringActive
+          ? "color-mix(in srgb, var(--tp-foreground) 80%, transparent)"
+          : "color-mix(in srgb, var(--tp-card) 60%, transparent)"
+    }`,
+    borderRadius: "50%",
+    cursor: "pointer",
+    display: "flex",
+    inlineSize: RING_SIZE,
+    insetBlockStart: "var(--tp-space-3)",
+    insetInlineEnd: "var(--tp-space-3)",
+    justifyContent: "center",
+    position: "absolute",
+    transition: "background-color 150ms ease-out, border-color 150ms ease-out",
+    zIndex: 1,
+  };
+}
 const GIZMO_PADDING = 8;
 const PRIMARY_BUBBLE_SIZE = 10;
 const SECONDARY_BUBBLE_SIZE = 7;
@@ -276,15 +311,7 @@ export function RotationGizmo({ onAxisSelect, onReset, orientation }: RotationGi
     <div
       ref={rootRef}
       aria-label="Rotation gizmo"
-      className={cn(
-        "absolute top-3 right-3 z-10 flex size-[99px] cursor-pointer items-center justify-center rounded-full border-[3px] shadow-none transition-[background-color,border-color] duration-150 ease-out",
-        isGizmoHovered ? "bg-card/50" : "bg-card/15",
-        !isGizmoHovered
-          ? "border-transparent"
-          : isRingActive
-            ? "border-white/80"
-            : "border-card/60"
-      )}
+      style={gizmoRootStyle(isGizmoHovered, isRingActive)}
       onClick={onReset}
       onPointerCancel={() => setIsRingPressed(false)}
       onPointerDown={handlePointerDown}
@@ -300,7 +327,7 @@ export function RotationGizmo({ onAxisSelect, onReset, orientation }: RotationGi
     >
       <canvas
         ref={canvasRef}
-        className="block size-[90px] cursor-pointer rounded-full"
+        style={CANVAS_STYLE}
         height={GIZMO_SIZE}
         onClick={handleClick}
         onMouseLeave={() => setMouse(null)}

@@ -1,15 +1,14 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Dices, RotateCcw } from "lucide-react";
+import { Button, Select, Stack } from "@tweakpad/ui/react";
 import {
-  type MouseEvent,
-  type PointerEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { Dices, RotateCcw, Trash2 } from "lucide-react";
-import { Button, Select } from "@tweakpad/ui/react";
+  normalizeFieldAnchors,
+  type FieldGradientAnchor as PickerAnchor,
+} from "@tweakpad/ui/widgets";
+import { GradientPicker } from "@tweakpad/ui/widgets/react";
 
 import { ColorField, SliderField } from "@/components/sidebar/fields";
-import { cn } from "@/lib/utils";
+import { FIELD_GRADIENT_MAX_ANCHORS } from "@/effects/layers/field-gradient/state";
 import type {
   FieldGradientAnchor,
   FieldGradientMode,
@@ -17,15 +16,9 @@ import type {
   HistoryUpdateOptions,
 } from "@/store/modules/layers";
 
-type Rgb = [number, number, number];
-
-type PreparedFieldAnchor = {
-  color: Rgb;
-  direction: Rgb;
-};
-
 export type FieldGradientGroupProps = {
-  className?: string;
+  /** Accessible name of the field; each anchor's slider names follow it. */
+  label?: string;
   onAddAnchor: (anchor: Omit<FieldGradientAnchor, "id">) => void;
   onInteractionEnd?: () => void;
   onInteractionStart?: () => void;
@@ -46,184 +39,79 @@ export type FieldGradientGroupProps = {
   value: FieldGradientState;
 };
 
-const PREVIEW_PIXEL_RATIO_LIMIT = 1;
-const TWO_PI = Math.PI * 2;
+type HistoryMode = NonNullable<HistoryUpdateOptions["history"]>;
 
-function clamp(value: number, min = 0, max = 1) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function parseHexColor(color: string): Rgb {
-  const hexColor = color.replace("#", "");
-
-  if (!/^[0-9a-fA-F]{6}$/.test(hexColor)) {
-    return [1, 1, 1];
-  }
-
-  return [0, 2, 4].map(
-    (offset) => Number.parseInt(hexColor.slice(offset, offset + 2), 16) / 255,
-  ) as Rgb;
-}
-
-function directionFromPoint(x: number, y: number): Rgb {
-  const lambda = (clamp(x) - 0.5) * TWO_PI;
-  const phi = (0.5 - clamp(y)) * Math.PI;
-  const cosPhi = Math.cos(phi);
-
-  return [cosPhi * Math.cos(lambda), Math.sin(phi), cosPhi * Math.sin(lambda)];
-}
-
-function normalizeDirection(direction: Rgb): Rgb {
-  const length = Math.hypot(direction[0], direction[1], direction[2]);
-
-  if (length <= 0) {
-    return [0, 1, 0];
-  }
-
-  return [direction[0] / length, direction[1] / length, direction[2] / length];
-}
-
-function warpDirection(
-  direction: Rgb,
-  amplitude: number,
-  frequency: number,
-): Rgb {
-  if (amplitude <= 0) {
-    return direction;
-  }
-
-  const safeFrequency = Math.max(0.0001, frequency);
-  const offset: Rgb = [
-    Math.sin((direction[1] * safeFrequency + 0.23) * TWO_PI) *
-      Math.cos((direction[2] * safeFrequency + 0.41) * TWO_PI),
-    Math.cos((direction[2] * safeFrequency + 0.17) * TWO_PI) *
-      Math.sin((direction[0] * safeFrequency + 0.37) * TWO_PI),
-    Math.sin((direction[0] * safeFrequency - 0.31) * TWO_PI) *
-      Math.cos((direction[1] * safeFrequency + 0.29) * TWO_PI),
-  ];
-
-  return normalizeDirection([
-    direction[0] + offset[0] * amplitude,
-    direction[1] + offset[1] * amplitude,
-    direction[2] + offset[2] * amplitude,
-  ]);
-}
-
-function angularDistance(firstDirection: Rgb, secondDirection: Rgb) {
+function sameAnchor(first: PickerAnchor | undefined, second: PickerAnchor | undefined) {
   return (
-    1 -
-    clamp(
-      firstDirection[0] * secondDirection[0] +
-        firstDirection[1] * secondDirection[1] +
-        firstDirection[2] * secondDirection[2],
-      -1,
-      1,
-    )
+    !!first &&
+    !!second &&
+    first.x === second.x &&
+    first.y === second.y &&
+    first.color === second.color
   );
 }
 
-function sampleFieldColor(
-  fieldGradient: FieldGradientState,
-  anchors: PreparedFieldAnchor[],
-  x: number,
-  y: number,
-): Rgb {
-  const direction = warpDirection(
-    directionFromPoint(x, y),
-    fieldGradient.amplitude,
-    fieldGradient.frequency,
-  );
-  let red = 0;
-  let green = 0;
-  let blue = 0;
-  let weightSum = 0;
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
 
-  anchors.forEach((anchor) => {
-    const distance = angularDistance(direction, anchor.direction);
-    const weight =
-      fieldGradient.mode === "inverse-distance"
-        ? 1 / (distance + 0.0005) ** fieldGradient.power
-        : Math.exp(
-            -(distance * distance) / (2 * (0.46 / fieldGradient.power) ** 2),
-          );
-    const color = anchor.color;
-
-    red += color[0] * weight;
-    green += color[1] * weight;
-    blue += color[2] * weight;
-    weightSum += weight;
+  useLayoutEffect(() => {
+    ref.current = value;
   });
 
-  if (weightSum <= 0) {
-    return [0, 0, 0];
-  }
-
-  return [red / weightSum, green / weightSum, blue / weightSum];
+  return ref;
 }
 
-function drawFieldPreview(
-  canvas: HTMLCanvasElement,
-  fieldGradient: FieldGradientState,
-  width: number,
-  height: number,
-) {
-  const context = canvas.getContext("2d");
+/**
+ * One pointer gesture on the field (an anchor drag) as one undo step: the first `drag` proposal
+ * opens the interaction and every change inside it is `skip`; the picker's commit — or the
+ * pointer release, if no commit follows — closes it. Anything else is a single checkpoint.
+ */
+function useFieldGesture(onStart?: () => void, onEnd?: () => void) {
+  const activeRef = useRef(false);
+  const startRef = useLatest(onStart);
+  const endRef = useLatest(onEnd);
 
-  if (!context || width <= 0 || height <= 0) {
-    return;
-  }
-
-  if (canvas.width !== width) {
-    canvas.width = width;
-  }
-
-  if (canvas.height !== height) {
-    canvas.height = height;
-  }
-
-  const imageData = context.createImageData(width, height);
-  const anchors = fieldGradient.anchors.map((anchor) => ({
-    color: parseHexColor(anchor.color),
-    direction: directionFromPoint(anchor.x, anchor.y),
-  }));
-
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const [red, green, blue] = sampleFieldColor(
-        fieldGradient,
-        anchors,
-        (x + 0.5) / width,
-        (y + 0.5) / height,
-      );
-      const imageIndex = (y * width + x) * 4;
-
-      imageData.data[imageIndex] = Math.round(clamp(red) * 255);
-      imageData.data[imageIndex + 1] = Math.round(clamp(green) * 255);
-      imageData.data[imageIndex + 2] = Math.round(clamp(blue) * 255);
-      imageData.data[imageIndex + 3] = 255;
+  const end = () => {
+    if (!activeRef.current) {
+      return;
     }
-  }
 
-  context.putImageData(imageData, 0, 0);
-}
+    activeRef.current = false;
+    endRef.current?.();
+  };
 
-function getAnchorPositionFromPointer(
-  event: Pick<
-    globalThis.PointerEvent | PointerEvent | MouseEvent,
-    "clientX" | "clientY"
-  >,
-  preview: HTMLDivElement,
-) {
-  const rect = preview.getBoundingClientRect();
+  const release = () => {
+    window.setTimeout(end, 0);
+  };
+
+  // A gesture cut short by unmounting still closes its interaction.
+  useEffect(() => () => end(), []);
 
   return {
-    x: clamp((event.clientX - rect.left) / rect.width),
-    y: clamp((event.clientY - rect.top) / rect.height),
+    historyFor(reason: string): HistoryMode {
+      if (activeRef.current) {
+        return "skip";
+      }
+
+      if (reason !== "drag") {
+        return "checkpoint";
+      }
+
+      activeRef.current = true;
+      startRef.current?.();
+
+      return "skip";
+    },
+    onCommit: end,
+    onPointerDown: () => {
+      window.addEventListener("pointerup", release, { once: true });
+      window.addEventListener("pointercancel", release, { once: true });
+    },
   };
 }
 
 export function FieldGradientGroup({
-  className,
+  label = "Field gradient",
   onAddAnchor,
   onInteractionEnd,
   onInteractionStart,
@@ -239,201 +127,117 @@ export function FieldGradientGroup({
   showActions = true,
   value,
 }: FieldGradientGroupProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
-  const activeAnchorRef = useRef<{ id: string; pointerId: number } | null>(
-    null,
+  // The picker addresses anchors by index; the store by id. The latest store anchors map one to
+  // the other (refreshed on render, and right after a removal so the selection that follows it
+  // lands on the remaining anchors).
+  const anchorsRef = useLatest(value.anchors);
+  const gesture = useFieldGesture(onInteractionStart, onInteractionEnd);
+  const pickerValue = useMemo(
+    () =>
+      normalizeFieldAnchors(
+        value.anchors.map(({ color, x, y }) => ({ color, x, y })),
+      ),
+    [value.anchors],
   );
-  const dragListenersRef = useRef<{
-    end: (event: globalThis.PointerEvent) => void;
-    move: (event: globalThis.PointerEvent) => void;
-  } | null>(null);
-  const [previewSize, setPreviewSize] = useState({ height: 0, width: 0 });
-  const selectedAnchor = value.anchors.find(
-    (anchor) => anchor.id === value.selectedAnchorId,
-  ) ??
-    value.anchors[0] ?? {
-      color: "#ffffff",
-      id: "field-fallback",
-      x: 0.5,
-      y: 0.5,
-    };
-  const canRemoveAnchor = value.anchors.length > 1;
+  const selectedIndex = Math.max(
+    0,
+    value.anchors.findIndex((anchor) => anchor.id === value.selectedAnchorId),
+  );
+  const selectedAnchor = value.anchors[selectedIndex];
 
-  const clearDragListeners = () => {
-    const listeners = dragListenersRef.current;
-
-    if (!listeners) {
-      return;
-    }
-
-    document.removeEventListener("pointermove", listeners.move);
-    document.removeEventListener("pointerup", listeners.end);
-    document.removeEventListener("pointercancel", listeners.end);
-    dragListenersRef.current = null;
-  };
-
-  const updateAnchorFromPointer = (
-    id: string,
-    event: Pick<
-      globalThis.PointerEvent | PointerEvent | MouseEvent,
-      "clientX" | "clientY"
-    >,
+  const applyProposal = (
+    next: readonly PickerAnchor[],
+    previous: readonly PickerAnchor[],
+    reason: string,
   ) => {
-    const preview = previewRef.current;
+    const anchors = anchorsRef.current;
 
-    if (!preview) {
+    if (previous.length !== anchors.length) {
       return;
     }
 
-    onUpdateAnchor(id, getAnchorPositionFromPointer(event, preview), {
-      history: "skip",
-    });
-  };
+    const history = gesture.historyFor(reason);
 
-  const handlePreviewDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    const preview = previewRef.current;
-    const target = event.target;
+    if (next.length === previous.length + 1) {
+      // A double press appends an anchor in the field's own color there.
+      const added = next[next.length - 1];
 
-    if (
-      !preview ||
-      (target instanceof Element &&
-        target.closest('button[aria-label^="Field anchor"]'))
-    ) {
+      onAddAnchor({ color: added.color, x: added.x, y: added.y });
       return;
     }
 
-    onAddAnchor({
-      ...getAnchorPositionFromPointer(event, preview),
-      color: selectedAnchor?.color ?? "#ffffff",
-    });
-  };
+    if (next.length === previous.length - 1) {
+      const index = previous.findIndex(
+        (anchor, position) => !sameAnchor(anchor, next[position]),
+      );
+      const removed = anchors[index];
 
-  const handleAnchorPointerDown = (
-    event: PointerEvent<HTMLButtonElement>,
-    anchor: FieldGradientAnchor,
-  ) => {
-    event.preventDefault();
-    clearDragListeners();
-    activeAnchorRef.current = { id: anchor.id, pointerId: event.pointerId };
-    onSelectAnchor(anchor.id);
-    onInteractionStart?.();
-
-    const move = (nativeEvent: globalThis.PointerEvent) => {
-      const activeAnchor = activeAnchorRef.current;
-
-      if (!activeAnchor || activeAnchor.pointerId !== nativeEvent.pointerId) {
-        return;
+      if (removed) {
+        onRemoveAnchor(removed.id);
+        anchorsRef.current = anchors.filter((anchor) => anchor !== removed);
       }
 
-      nativeEvent.preventDefault();
-      updateAnchorFromPointer(activeAnchor.id, nativeEvent);
-    };
+      return;
+    }
 
-    const end = (nativeEvent: globalThis.PointerEvent) => {
-      const activeAnchor = activeAnchorRef.current;
+    if (next.length !== previous.length) {
+      return;
+    }
 
-      if (!activeAnchor || activeAnchor.pointerId !== nativeEvent.pointerId) {
-        return;
+    next.forEach((anchor, index) => {
+      const before = previous[index];
+      const update: Partial<Omit<FieldGradientAnchor, "id">> = {};
+
+      if (anchor.x !== before.x || anchor.y !== before.y) {
+        update.x = anchor.x;
+        update.y = anchor.y;
       }
 
-      activeAnchorRef.current = null;
-      clearDragListeners();
-      onInteractionEnd?.();
-    };
+      if (anchor.color !== before.color) {
+        update.color = anchor.color;
+      }
 
-    dragListenersRef.current = { end, move };
-    document.addEventListener("pointermove", move, { passive: false });
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
-  };
-
-  useEffect(() => {
-    const preview = previewRef.current;
-
-    if (!preview) {
-      return;
-    }
-
-    const resizeObserver = new ResizeObserver(([entry]) => {
-      const pixelRatio = Math.min(
-        window.devicePixelRatio || 1,
-        PREVIEW_PIXEL_RATIO_LIMIT,
-      );
-      const nextWidth = Math.max(
-        1,
-        Math.round(entry.contentRect.width * pixelRatio),
-      );
-      const nextHeight = Math.max(
-        1,
-        Math.round(entry.contentRect.height * pixelRatio),
-      );
-
-      setPreviewSize((currentSize) =>
-        currentSize.width === nextWidth && currentSize.height === nextHeight
-          ? currentSize
-          : { height: nextHeight, width: nextWidth },
-      );
+      if (Object.keys(update).length) {
+        onUpdateAnchor(anchors[index].id, update, { history });
+      }
     });
-
-    resizeObserver.observe(preview);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-
-    if (!canvas || previewSize.width <= 0 || previewSize.height <= 0) {
-      return;
-    }
-
-    drawFieldPreview(canvas, value, previewSize.width, previewSize.height);
-  }, [value, previewSize.height, previewSize.width]);
-
-  useEffect(
-    () => () => {
-      clearDragListeners();
-    },
-    [],
-  );
+  };
 
   return (
-    <div className={cn("grid gap-2", className)}>
-      <div
-        ref={previewRef}
-        className="relative aspect-[5/3] w-full overflow-hidden rounded-md border bg-background"
-        onDoubleClick={handlePreviewDoubleClick}
-      >
-        <canvas ref={canvasRef} className="block h-full w-full" />
-        {value.anchors.map((anchor) => {
-          const isSelected = anchor.id === value.selectedAnchorId;
+    <Stack gap={2}>
+      <GradientPicker
+        falloff={value.mode}
+        interpolation="srgb"
+        label={label}
+        maxStops={FIELD_GRADIENT_MAX_ANCHORS}
+        onPointerDown={gesture.onPointerDown}
+        onSelectionChange={(event) => {
+          // An index past the known anchors is a just-added one, which the store already selects.
+          const id = anchorsRef.current[event.detail.value]?.id;
 
-          return (
-            <button
-              aria-label={`Field anchor ${anchor.id}`}
-              className={cn(
-                "gradient-stop-handle absolute size-4 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full",
-                isSelected && "gradient-stop-handle-selected",
-              )}
-              key={anchor.id}
-              onClick={() => onSelectAnchor(anchor.id)}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => handleAnchorPointerDown(event, anchor)}
-              style={{
-                backgroundColor: anchor.color,
-                left: `${anchor.x * 100}%`,
-                top: `${anchor.y * 100}%`,
-              }}
-              type="button"
-            />
-          );
-        })}
-      </div>
+          if (id) {
+            onSelectAnchor(id);
+          }
+        }}
+        onValueChange={(event) =>
+          applyProposal(
+            event.detail.value as readonly PickerAnchor[],
+            event.detail.previousValue as readonly PickerAnchor[],
+            event.detail.reason,
+          )
+        }
+        onValueCommitted={gesture.onCommit}
+        power={value.power}
+        projection="equirectangular"
+        selected={value.anchors.length ? selectedIndex : -1}
+        size="sm"
+        value={pickerValue}
+        variant="field"
+        warpAmplitude={value.amplitude}
+        warpFrequency={value.frequency}
+      />
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+      {selectedAnchor ? (
         <ColorField
           label="Color"
           onChange={(color) =>
@@ -443,16 +247,7 @@ export function FieldGradientGroup({
           onChangeStart={onInteractionStart}
           value={selectedAnchor.color}
         />
-        <Button
-          disabled={!canRemoveAnchor}
-          onClick={() => onRemoveAnchor(selectedAnchor.id)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Trash2 aria-hidden slot="icon-start" />
-          Remove selected field anchor
-        </Button>
-      </div>
+      ) : null}
 
       <Select
         label="Mode"
@@ -502,7 +297,7 @@ export function FieldGradientGroup({
       />
 
       {showActions ? (
-        <div className="grid grid-cols-2 gap-2">
+        <Stack direction="row" gap={2} wrap="wrap">
           <Button onClick={onReset} size="sm" variant="outline">
             <RotateCcw aria-hidden slot="icon-start" />
             Reset
@@ -511,8 +306,8 @@ export function FieldGradientGroup({
             <Dices aria-hidden slot="icon-start" />
             Randomize
           </Button>
-        </div>
+        </Stack>
       ) : null}
-    </div>
+    </Stack>
   );
 }

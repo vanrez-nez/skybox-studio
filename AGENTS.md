@@ -4,14 +4,23 @@ This project's UI is built with the `@tweakpad/ui` React bindings (`@tweakpad/ui
 
 - Do not implement a custom look and feel for components unless the user explicitly asks for it. No magic numbers or heavy custom styling to imitate another design.
 - Tailwind is being removed: don't add Tailwind classes in new or changed code. Prefer library layout (slots, Stack, Field, Input group…); when a layout-only rule is unavoidable (e.g. how two controls share a row), use a plain inline `style`.
-- Read the component docs (`node_modules/@tweakpad/ui/docs/`) and use the control the docs recommend for each placement. Inside sidebar panels use the `inline` variants (Slider, Input, Select, Switch, Checkbox, Color input); prefer library compositions (Accordion, Tabs, Field, Menu, Dialog…) over hand-made containers.
+- Read the component docs (`node_modules/@tweakpad/ui/docs/`) and use the control the docs recommend for each placement. Inside sidebar panels use the `inline` variants (Slider, Input, Select, Switch, Checkbox, Color input) for labelled rows; a compact control with no visible label (e.g. in a widget's header bar) uses the default variant, since `inline` reserves a label area. Prefer library compositions (Accordion, Tabs, Field, Menu, Dialog…) over hand-made containers.
+- Gradients use the library Gradient picker (`linear` for stop tracks, `variant="field"` for the nebula field), image viewing uses Image editor, and lockable value pairs use Field group `constraints`.
 - Shared field rows live in `src/components/sidebar/fields.tsx` (they also map control events onto the undo-history contract); collapsible panels and groups use `src/components/sidebar/section-stack.tsx`. Help buttons are hints: `src/components/help/help-hint.tsx`.
 - The app uses the library's default (non-flat) appearance: no `appearance` attribute on `<html>` in `index.html`. Don't strip or re-add edges by hand.
 - Icons are lucide-react, placed in a Button's `icon-start` / `icon-end` slot.
 - If a control cannot be expressed with the library, stop and report it so it can be added to the library instead of hand-rolling it.
 
-Temporary exceptions (custom or still on shadcn until the library supports them):
-- Lockable pair control: `src/components/ui/composables/point-input.tsx` (with `numeric-drag-input.tsx` and the shadcn `primitives/button` / `primitives/input` it imports). This is why `radix-ui`, `class-variance-authority` and `components.json` remain.
-- Nebula field-gradient canvas/anchors, the linear gradient-stop track and the image pan/zoom viewport are custom surfaces; their surrounding controls use the library.
+Custom surfaces with no library equivalent (keep them small; their surrounding controls use the library):
+- The 3D scene and its rotation gizmo (`src/components/scene/`).
+- The branded launcher splash (`src/components/app/SplashScreen.tsx` + the `.splash*` rules in `src/styles.css`), which continues the pre-JS splash in `index.html`; its controls are library components.
+
+Known library gaps (report upstream rather than hand-rolling around them):
+- Number Input has no drag-to-scrub.
+- Number Input `min`/`max` take part in native step validation, so bounds off the step grid (e.g. ±89.9) read as invalid; `NumberField` therefore clamps itself, and the field announces a 0–0 range to assistive technology.
+- No slot for an action (e.g. a HelpHint) beside a Field/Select label — use an inline-style row.
+- Menu item has no trailing slot for details other than a shortcut.
+- Input has no commit event; undo brackets an edit with focus/blur.
+- Field group constraints only follow typed input: a number Input's stepper or Arrow keys change the value without an `input` event, so a locked pair would drift. `ImageWidget` (scale) and `BakePreview` (2:1 size) therefore also apply the lock from the edited field's change handler — keep that until the library fixes it.
 
 Never modify `src/runtime` (a separate package) as part of UI work.

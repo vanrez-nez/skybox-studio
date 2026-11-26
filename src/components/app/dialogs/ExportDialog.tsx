@@ -1,11 +1,13 @@
 import { TabPanel } from "@/components/common/tab-panel";
 import { useEffect, useState } from "react";
 import {
+  Alert,
   Button,
   Dialog,
   Field,
   Progress,
   Select,
+  Stack,
   Switch,
   Tabs,
 } from "@tweakpad/ui/react";
@@ -179,7 +181,7 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
         </>
       ) : (
         <>
-          <div className="grid gap-4">
+          <Stack gap={4}>
             {/* Every row is an inline control inside a Field: the Field's label moves into the
                 row and its description sits underneath, so the three rows line up. */}
             <Field
@@ -244,11 +246,11 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
             ) : null}
 
             {error ? (
-              <p className="text-xs text-destructive" role="alert">
+              <Alert severity="danger" title="Export failed">
                 {error}
-              </p>
+              </Alert>
             ) : null}
-          </div>
+          </Stack>
 
           <Button
             disabled={isExporting}

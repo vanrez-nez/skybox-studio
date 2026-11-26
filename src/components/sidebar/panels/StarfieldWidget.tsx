@@ -1,5 +1,5 @@
 import starfieldQualityHelp from "@/help/starfield-quality.md?raw";
-import { Field, Select, Tabs } from "@tweakpad/ui/react";
+import { Field, Select, Stack, Tabs } from "@tweakpad/ui/react";
 
 import { HelpHint } from "@/components/help/help-hint";
 import {
@@ -518,12 +518,20 @@ export function StarfieldWidget() {
 
   return (
     <Widget title="Starfield" value="starfield">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+      {/* The library has no slot for an action beside a field's label, so the hint sits in a row. */}
+      <div
+        style={{
+          alignItems: "center",
+          display: "flex",
+          gap: "var(--tp-space-1)",
+        }}
+      >
         <Select
           label="Quality"
           onValueChange={(event) =>
             setQuality(event.detail.value as StarfieldQuality)
           }
+          style={{ flex: 1, minWidth: 0 }}
           value={starfield.quality}
           variant="inline"
         >
@@ -548,91 +556,98 @@ export function StarfieldWidget() {
           Clipping
         </button>
 
-        <TabPanel className="grid gap-2" value="stars">
-          {STAR_CONTROLS.map((control) => (
-            <StarfieldSlider
-              key={control.parameter}
-              {...control}
-              onChange={setStarsParameter}
-              value={starfield.stars[control.parameter]}
-            />
-          ))}
-        </TabPanel>
-
-        <TabPanel className="grid gap-2" value="nebula">
-          {NEBULA_COLORS.map((color) => (
-            <ColorField
-              key={color.parameter}
-              label={color.label}
-              onChange={(nextColor, options) =>
-                setNebulaColor(color.parameter, nextColor, options)
-              }
-              value={starfield.nebula[color.parameter]}
-            />
-          ))}
-          {NEBULA_CONTROLS.map((control) => (
-            <StarfieldSlider
-              key={control.parameter}
-              {...control}
-              onChange={setNebulaParameter}
-              value={starfield.nebula[control.parameter]}
-            />
-          ))}
-          <Field legend="Nebula Field" legendScale="field">
-            <div slot="group">
-              <FieldGradientGroup
-                onAddAnchor={addAnchor}
-                onInteractionEnd={commitHistoryTransaction}
-                onInteractionStart={beginHistoryTransaction}
-                onRandomize={randomizeField}
-                onRemoveAnchor={removeAnchor}
-                onReset={resetField}
-                onSelectAnchor={selectAnchor}
-                onSetAmplitude={setFieldAmplitude}
-                onSetFrequency={setFieldFrequency}
-                onSetMode={setFieldMode}
-                onSetPower={setFieldPower}
-                onUpdateAnchor={updateAnchor}
-                value={starfield.nebulaField}
+        <TabPanel value="stars">
+          <Stack gap={2}>
+            {STAR_CONTROLS.map((control) => (
+              <StarfieldSlider
+                key={control.parameter}
+                {...control}
+                onChange={setStarsParameter}
+                value={starfield.stars[control.parameter]}
               />
-            </div>
-          </Field>
+            ))}
+          </Stack>
         </TabPanel>
 
-        <TabPanel className="grid gap-2" value="clipping">
-          <Select
-            label="Preset"
-            onValueChange={(event) => {
-              const value = String(event.detail.value);
-
-              if (value === "custom") {
-                return;
-              }
-
-              const preset = CLIP_PRESETS.find((entry) => entry.id === value);
-
-              if (preset) {
-                setClip(preset.clip);
-              }
-            }}
-            value={getMatchingClipPresetId(starfield.clip)}
-            variant="inline"
-          >
-            {CLIP_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.label}
-              </option>
+        <TabPanel value="nebula">
+          <Stack gap={2}>
+            {NEBULA_COLORS.map((color) => (
+              <ColorField
+                key={color.parameter}
+                label={color.label}
+                onChange={(nextColor, options) =>
+                  setNebulaColor(color.parameter, nextColor, options)
+                }
+                value={starfield.nebula[color.parameter]}
+              />
             ))}
-            <option value="custom">Custom</option>
-          </Select>
-          {CLIP_CONTROLS.map((control) => (
-            <StarfieldSlider
-              key={control.parameter}
-              {...control}
-              onChange={setClipParameter}
-              value={starfield.clip[control.parameter]}
-            />
-          ))}
+            {NEBULA_CONTROLS.map((control) => (
+              <StarfieldSlider
+                key={control.parameter}
+                {...control}
+                onChange={setNebulaParameter}
+                value={starfield.nebula[control.parameter]}
+              />
+            ))}
+            <Field legend="Nebula Field" legendScale="field">
+              <div slot="group">
+                <FieldGradientGroup
+                  label="Nebula field"
+                  onAddAnchor={addAnchor}
+                  onInteractionEnd={commitHistoryTransaction}
+                  onInteractionStart={beginHistoryTransaction}
+                  onRandomize={randomizeField}
+                  onRemoveAnchor={removeAnchor}
+                  onReset={resetField}
+                  onSelectAnchor={selectAnchor}
+                  onSetAmplitude={setFieldAmplitude}
+                  onSetFrequency={setFieldFrequency}
+                  onSetMode={setFieldMode}
+                  onSetPower={setFieldPower}
+                  onUpdateAnchor={updateAnchor}
+                  value={starfield.nebulaField}
+                />
+              </div>
+            </Field>
+          </Stack>
+        </TabPanel>
+
+        <TabPanel value="clipping">
+          <Stack gap={2}>
+            <Select
+              label="Preset"
+              onValueChange={(event) => {
+                const value = String(event.detail.value);
+
+                if (value === "custom") {
+                  return;
+                }
+
+                const preset = CLIP_PRESETS.find((entry) => entry.id === value);
+
+                if (preset) {
+                  setClip(preset.clip);
+                }
+              }}
+              value={getMatchingClipPresetId(starfield.clip)}
+              variant="inline"
+            >
+              {CLIP_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+              <option value="custom">Custom</option>
+            </Select>
+            {CLIP_CONTROLS.map((control) => (
+              <StarfieldSlider
+                key={control.parameter}
+                {...control}
+                onChange={setClipParameter}
+                value={starfield.clip[control.parameter]}
+              />
+            ))}
+          </Stack>
         </TabPanel>
       </Tabs>
     </Widget>

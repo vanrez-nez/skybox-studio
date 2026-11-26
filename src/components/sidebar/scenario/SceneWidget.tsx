@@ -1,8 +1,14 @@
+import { Field } from "@tweakpad/ui/react";
+
 import { Section, SectionStack } from "@/components/sidebar/section-stack";
 import { Widget } from "@/components/sidebar/panels/Widget";
 import { createSkyboxManifest } from "@/effects/skybox-manifest";
 import { findSkyLightReference } from "@/scenarios/sky-environment";
-import { ColorRow, SliderRow, ToggleRow } from "./fields";
+import {
+  ColorField,
+  SliderField,
+  ToggleField,
+} from "@/components/sidebar/fields";
 import { useWorkspaceStore } from "@/store/app";
 
 const degrees: Intl.NumberFormatOptions = {
@@ -34,43 +40,48 @@ export function SceneWidget() {
       <SectionStack values={SCENE_SECTIONS}>
         <Section title={lightLabel} value="light">
           {lightReference ? (
-            <ToggleRow
-              label={`Link to ${lightLabel}`}
-              onChange={(linkToSky) =>
-                updateSceneParams({ sun: { ...sun, linkToSky } })
+            <Field
+              description={
+                linkedReference
+                  ? `Direction and colour follow ${linkedReference.name}.`
+                  : undefined
               }
-              value={sun.linkToSky}
-            />
+            >
+              <ToggleField
+                checked={sun.linkToSky}
+                onCheckedChange={(linkToSky) =>
+                  updateSceneParams({ sun: { ...sun, linkToSky } })
+                }
+              >
+                Link to {lightLabel}
+              </ToggleField>
+            </Field>
           ) : null}
-          {linkedReference ? (
-            <p className="text-xs text-muted-foreground/70">
-              Direction and colour follow {linkedReference.name}.
-            </p>
-          ) : (
+          {linkedReference ? null : (
             <>
-              <SliderRow
+              <SliderField
                 format={degrees}
                 label="Azimuth"
                 max={360}
                 min={0}
-                onChange={(azimuth) =>
+                onValueChange={(azimuth) =>
                   updateSceneParams({ sun: { ...sun, azimuth } })
                 }
                 step={1}
                 value={sun.azimuth}
               />
-              <SliderRow
+              <SliderField
                 format={degrees}
                 label="Elevation"
                 max={90}
                 min={-15}
-                onChange={(elevation) =>
+                onValueChange={(elevation) =>
                   updateSceneParams({ sun: { ...sun, elevation } })
                 }
                 step={1}
                 value={sun.elevation}
               />
-              <ColorRow
+              <ColorField
                 label="Colour"
                 onChange={(color) =>
                   updateSceneParams({ sun: { ...sun, color } })
@@ -79,11 +90,11 @@ export function SceneWidget() {
               />
             </>
           )}
-          <SliderRow
+          <SliderField
             label="Intensity"
             max={8}
             min={0}
-            onChange={(intensity) =>
+            onValueChange={(intensity) =>
               updateSceneParams({ sun: { ...sun, intensity } })
             }
             step={0.05}
@@ -92,35 +103,35 @@ export function SceneWidget() {
         </Section>
 
         <Section title="Ambient" value="ambient">
-          <ColorRow
+          <ColorField
             label="Sky"
             onChange={(skyColor) =>
               updateSceneParams({ ambient: { ...ambient, skyColor } })
             }
             value={ambient.skyColor}
           />
-          <ColorRow
+          <ColorField
             label="Ground"
             onChange={(groundColor) =>
               updateSceneParams({ ambient: { ...ambient, groundColor } })
             }
             value={ambient.groundColor}
           />
-          <SliderRow
+          <SliderField
             label="Intensity"
             max={4}
             min={0}
-            onChange={(intensity) =>
+            onValueChange={(intensity) =>
               updateSceneParams({ ambient: { ...ambient, intensity } })
             }
             step={0.05}
             value={ambient.intensity}
           />
-          <SliderRow
+          <SliderField
             label="Sky lighting"
             max={3}
             min={0}
-            onChange={(environmentIntensity) =>
+            onValueChange={(environmentIntensity) =>
               updateSceneParams({
                 ambient: { ...ambient, environmentIntensity },
               })
@@ -131,45 +142,46 @@ export function SceneWidget() {
         </Section>
 
         <Section title="Fog" value="fog">
-          <ToggleRow
-            label="Enabled"
-            onChange={(enabled) =>
+          <ToggleField
+            checked={fog.enabled}
+            onCheckedChange={(enabled) =>
               updateSceneParams({ fog: { ...fog, enabled } })
             }
-            value={fog.enabled}
-          />
-          <ColorRow
+          >
+            Enabled
+          </ToggleField>
+          <ColorField
             label="Colour"
             onChange={(color) => updateSceneParams({ fog: { ...fog, color } })}
             value={fog.color}
           />
-          <SliderRow
+          <SliderField
             format={units}
             label="Near"
             max={1000}
             min={0}
-            onChange={(near) => updateSceneParams({ fog: { ...fog, near } })}
+            onValueChange={(near) => updateSceneParams({ fog: { ...fog, near } })}
             step={5}
             value={fog.near}
           />
-          <SliderRow
+          <SliderField
             format={units}
             label="Far"
             max={3000}
             min={10}
-            onChange={(far) => updateSceneParams({ fog: { ...fog, far } })}
+            onValueChange={(far) => updateSceneParams({ fog: { ...fog, far } })}
             step={10}
             value={fog.far}
           />
         </Section>
 
         <Section title="Camera" value="camera">
-          <SliderRow
+          <SliderField
             format={degrees}
             label="Field of view"
             max={110}
             min={20}
-            onChange={(fov) => updateSceneParams({ fov })}
+            onValueChange={(fov) => updateSceneParams({ fov })}
             step={1}
             value={sceneParams.fov}
           />

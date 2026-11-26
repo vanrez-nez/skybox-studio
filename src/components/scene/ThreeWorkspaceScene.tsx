@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import * as THREE from "three/webgpu";
 
 import { useWorkspaceStore } from "@/store/app";
@@ -176,6 +182,17 @@ const EDITOR_CAMERA_FAR = 100;
 // The skybox never depth-tests, so a far plane this large costs nothing there — it exists so a
 // full-size scenario heightfield fits inside the frustum.
 const PREVIEW_CAMERA_FAR = 4000;
+
+const SCENE_CONTAINER_STYLE: CSSProperties = {
+  background: "var(--tp-background)",
+  inset: 0,
+  position: "absolute",
+};
+const SCENE_CANVAS_STYLE: CSSProperties = {
+  blockSize: "100%",
+  display: "block",
+  inlineSize: "100%",
+};
 
 export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1748,12 +1765,12 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
   }, []);
 
   return (
-    <div ref={containerRef} className="absolute inset-0 bg-background">
+    <div ref={containerRef} style={SCENE_CONTAINER_STYLE}>
       <canvas
         ref={canvasRef}
         aria-label={`${mode === "editor" ? "Editor" : "Preview"} skybox scene`}
-        className="block h-full w-full"
         data-workspace-scene="three"
+        style={SCENE_CANVAS_STYLE}
       />
       {showOrientationGizmo ? (
         <RotationGizmo

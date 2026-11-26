@@ -22,6 +22,8 @@ Known library gaps (report upstream rather than hand-rolling around them):
 - No slot for an action (e.g. a HelpHint) beside a Field/Select label — use an inline-style row.
 - Menu item has no trailing slot for details other than a shortcut.
 - Input has no commit event; undo brackets an edit with focus/blur.
+- The library Dialog keeps its content mounted (and re-rendering) while closed, unlike the old shadcn dialog. Mount anything that does work on document changes (e.g. `BakePreview`, which re-bakes the sky) only while the dialog is open: `{open ? <Content /> : null}`.
+- A Color input that is detached and reattached (Tabs detaches inactive panels) loses the style that joins its value text into the row, so the hex renders as a clipped boxed field. `TabPanel` marks every panel `keep-mounted` until the library fixes it.
 - Field group constraints only follow typed input: a number Input's stepper or Arrow keys change the value without an `input` event, so a locked pair would drift. `ImageWidget` (scale) and `BakePreview` (2:1 size) therefore also apply the lock from the edited field's change handler — keep that until the library fixes it.
 
 Never modify `src/runtime` (a separate package) as part of UI work.

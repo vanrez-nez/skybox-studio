@@ -145,7 +145,6 @@ export function AppMenu() {
   const cameraRotationMode = useWorkspaceStore(
     (state) => state.cameraRotationMode,
   );
-  const effectLayers = useWorkspaceStore((state) => state.effectLayers);
   const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
   const sceneRenderMode = useWorkspaceStore((state) => state.sceneRenderMode);
   const skyGeometryType = useWorkspaceStore((state) => state.skyGeometryType);
@@ -210,14 +209,25 @@ export function AppMenu() {
   const selectedLayerIdRef = useRef(selectedLayerId);
   const toggleEffectLayerEnabledRef = useRef(toggleEffectLayerEnabled);
   const deleteShortcutKey = getDeleteShortcutKey();
-  const selectedLayer = effectLayers.find(
-    (layer) => layer.id === selectedLayerId,
+  // The menus only need these facts about the selected layer. Selecting them as booleans keeps a
+  // parameter change (e.g. every move of a viewport drag) from re-rendering the whole menu bar:
+  // library Menus keep their items mounted while closed, so a re-render reaches every item.
+  const hasSelectedLayer = useWorkspaceStore((state) =>
+    state.effectLayers.some((layer) => layer.id === state.selectedLayerId),
   );
-  const hasSelectedLayer = Boolean(selectedLayer);
-  const canFocusSelectedLayer = Boolean(
-    getEffectLayerFocusTarget(selectedLayer),
+  const canFocusSelectedLayer = useWorkspaceStore((state) =>
+    Boolean(
+      getEffectLayerFocusTarget(
+        state.effectLayers.find((layer) => layer.id === state.selectedLayerId),
+      ),
+    ),
   );
-  const isSelectedLayerLocked = Boolean(selectedLayer?.locked);
+  const isSelectedLayerLocked = useWorkspaceStore((state) =>
+    Boolean(
+      state.effectLayers.find((layer) => layer.id === state.selectedLayerId)
+        ?.locked,
+    ),
+  );
   const editMenuItems: AppMenuItem[] = [
     {
       disabled: !canUndo,

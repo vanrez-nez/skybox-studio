@@ -34,12 +34,21 @@ type OpenDocumentDialogProps = {
   open: boolean;
 };
 
+// Stable stand-in for the library while the dialog is closed.
+const CLOSED_DOCUMENTS: ReturnType<
+  typeof useDocumentLibraryStore.getState
+>["documents"] = {};
+
 export function OpenDocumentDialog({
   onOpen,
   onOpenChange,
   open,
 }: OpenDocumentDialogProps) {
-  const documents = useDocumentLibraryStore((state) => state.documents);
+  // While closed the dialog ignores the library (autosave updates it on every edit), so it does
+  // not re-render in the background; opening it reads the current documents.
+  const documents = useDocumentLibraryStore((state) =>
+    open ? state.documents : CLOSED_DOCUMENTS,
+  );
   const activeId = useDocumentLibraryStore((state) => state.activeId);
   const entries = useMemo(() => listDocuments(documents), [documents]);
   const [selectedId, setSelectedId] = useState<string | null>(null);

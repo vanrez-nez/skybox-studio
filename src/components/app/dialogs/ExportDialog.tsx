@@ -83,14 +83,15 @@ export function ImageExportDialog({ onOpenChange, open }: ExportDialogProps) {
       onOpenChange={(event) => onOpenChange(event.detail.value)}
       open={open}
     >
-      <BakePreview onCancel={() => onOpenChange(false)} />
+      {/* The library Dialog keeps its content mounted while closed, and BakePreview re-bakes the
+          whole sky on every document change. Mount it only while the dialog is open, as the
+          previous (shadcn) dialog did. */}
+      {open ? <BakePreview onCancel={() => onOpenChange(false)} /> : null}
     </Dialog>
   );
 }
 
 export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
-  const effectLayers = useWorkspaceStore((state) => state.effectLayers);
-  const skyGeometryType = useWorkspaceStore((state) => state.skyGeometryType);
   const [format, setFormat] = useState<BundleAssetFormat>("png");
   const [quality, setQuality] = useState(1);
   const [visibleOnly, setVisibleOnly] = useState(false);
@@ -132,6 +133,9 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
     setProgress(0);
 
     try {
+      // Read the document when exporting rather than subscribing: a subscription would re-render
+      // this (always-mounted) dialog on every layer change.
+      const { effectLayers, skyGeometryType } = useWorkspaceStore.getState();
       const { blob, fileName } = await buildProjectBundle(
         effectLayers,
         skyGeometryType,

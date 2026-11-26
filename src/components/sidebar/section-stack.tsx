@@ -72,9 +72,11 @@ export function Section({ children, title, value }: SectionProps) {
 }
 
 // A section's rows sit a Stack gap (--tp-space-2) apart; the margin triples that space on each side
-// of the rule, so a panel's layer-wide controls read as a group apart from its tabs.
+// of the rule, so a panel's layer-wide controls read as a group apart from its tabs. The rule is
+// dimmed to half strength so the spacing does most of the dividing.
 const SECTION_SEPARATOR_STYLE: CSSProperties = {
   marginBlock: "var(--tp-space-4)",
+  opacity: 0.5,
 };
 
 /** Divides a panel's layer-wide controls from the tabs (or groups) below them. */

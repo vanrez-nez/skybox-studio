@@ -307,6 +307,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     const renderer = new THREE.WebGPURenderer({
       antialias: true,
       canvas,
+      trackTimestamp: import.meta.env.DEV, // TEMP-GPU-PROFILE
     });
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
@@ -445,6 +446,83 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     };
 
     renderRef.current = render;
+    // TEMP-GPU-PROFILE: measurement harness for the sun shader optimization. Dev only; removed after.
+    if (import.meta.env.DEV) {
+      const hooks = window as unknown as Record<string, unknown>;
+
+      hooks.__skyboxStore = useWorkspaceStore;
+
+      // GPU time (ms) of `runs` consecutive renders of the live view.
+      hooks.__skyboxGpuProfile = async (runs = 20) => {
+        const times: number[] = [];
+
+        for (let i = 0; i < runs; i++) {
+          render();
+          times.push(Number(await renderer.resolveTimestampsAsync("render")));
+        }
+
+        return times;
+      };
+
+      // Fixed camera at the origin looking at the first sun layer, turned by `yawDegrees` about the
+      // up axis, so captures and timings are repeatable across reloads.
+      const fixedCamera = (aspect: number, fov: number, yawDegrees: number) => {
+        const sun = useWorkspaceStore
+          .getState()
+          .effectLayers.find((layer) => layer.type === "sun");
+        const centerDirection = (sun?.params as { centerDirection?: number[] } | undefined)
+          ?.centerDirection ?? [0, 0, -1];
+        const target = new THREE.Vector3(...(centerDirection as [number, number, number]))
+          .normalize()
+          .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(yawDegrees));
+        const fixed = new THREE.PerspectiveCamera(fov, aspect, 0.1, 100);
+
+        fixed.position.set(0, 0, 0);
+        fixed.lookAt(target);
+        fixed.updateMatrixWorld();
+
+        return fixed;
+      };
+
+      // Linear float RGBA of the scene from the fixed camera.
+      hooks.__skyboxCapture = async (width = 640, height = 450, fov = 50, yawDegrees = 0) => {
+        const renderTarget = new THREE.RenderTarget(width, height, { type: THREE.FloatType });
+
+        applySkyboxRenderFlags();
+        renderer.setRenderTarget(renderTarget);
+        renderer.render(scene, fixedCamera(width / height, fov, yawDegrees));
+        renderer.setRenderTarget(null);
+
+        const pixels = await renderer.readRenderTargetPixelsAsync(renderTarget, 0, 0, width, height);
+
+        renderTarget.dispose();
+        render();
+
+        return Array.from(pixels as Float32Array);
+      };
+
+      // GPU time (ms) of `runs` renders from the fixed camera at the canvas's drawing-buffer size.
+      hooks.__skyboxGpuProfileAt = async (runs = 20, fov = 50, yawDegrees = 0) => {
+        const width = canvas.width;
+        const height = canvas.height;
+        const renderTarget = new THREE.RenderTarget(width, height, { type: THREE.HalfFloatType });
+        const fixed = fixedCamera(width / height, fov, yawDegrees);
+        const times: number[] = [];
+
+        applySkyboxRenderFlags();
+        for (let i = 0; i < runs; i++) {
+          renderer.setRenderTarget(renderTarget);
+          renderer.render(scene, fixed);
+          renderer.setRenderTarget(null);
+          times.push(Number(await renderer.resolveTimestampsAsync("render")));
+        }
+
+        renderTarget.dispose();
+        render();
+
+        return times;
+      };
+    }
     liveSkybox.addEventListener("starfieldtexturechange" as never, render);
     liveSkybox.addEventListener("moontexturechange" as never, render);
     setSkyGeometryVisibleRef.current = (visible) => {

@@ -489,22 +489,26 @@ export function ImageWidget() {
         onOpenChange={(event) => setIsDialogOpen(event.detail.value)}
         open={isDialogOpen}
       >
-        <AspectRatio ratio={PREVIEW_RATIO}>
-          {image.src ? (
-            <ImageEditor
-              alt={imageAlt}
-              controls={PREVIEW_CONTROLS}
-              crop="none"
-              fit="contain"
-              label="Image preview"
-              src={image.src}
-            >
-              <EmptyState slot="fallback" title="Image could not be loaded" />
-            </ImageEditor>
-          ) : (
-            <EmptyState title="No image" />
-          )}
-        </AspectRatio>
+        {/* Mounted only while open, like the previous dialog: the library Dialog keeps closed
+            content mounted. */}
+        {isDialogOpen ? (
+          <AspectRatio ratio={PREVIEW_RATIO}>
+            {image.src ? (
+              <ImageEditor
+                alt={imageAlt}
+                controls={PREVIEW_CONTROLS}
+                crop="none"
+                fit="contain"
+                label="Image preview"
+                src={image.src}
+              >
+                <EmptyState slot="fallback" title="Image could not be loaded" />
+              </ImageEditor>
+            ) : (
+              <EmptyState title="No image" />
+            )}
+          </AspectRatio>
+        ) : null}
       </Dialog>
     </Widget>
   );

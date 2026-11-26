@@ -727,6 +727,7 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
                 }
                 value={preset}
                 variant="inline"
+                copyable={false}
               >
                 {EXPORT_PRESETS.map((entry) => (
                   <option key={entry.value} value={entry.value}>
@@ -801,6 +802,7 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
                 }
                 value={format}
                 variant="inline"
+                copyable={false}
               >
                 {EXPORTERS.map((exporter) => (
                   <option
@@ -838,6 +840,7 @@ export function BakePreview({ onCancel }: { onCancel: () => void }) {
                   }
                   value={exporterSelects[select.id] ?? select.default}
                   variant="inline"
+                  copyable={false}
                 >
                   {select.options.map((option) => (
                     <option key={option.value} value={option.value}>

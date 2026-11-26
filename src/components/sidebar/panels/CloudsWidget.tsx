@@ -247,6 +247,7 @@ export function CloudsWidget() {
             }}
             value={light.directionLayerId ?? "manual"}
             variant="inline"
+            copyable={false}
           >
             <option value="manual">Manual</option>
             {references.map((layer) => (
@@ -431,6 +432,7 @@ export function CloudsWidget() {
         }}
         value={getMatchingCloudsPresetId(clouds)}
         variant="inline"
+        copyable={false}
       >
         {CLOUDS_PRESETS.map((preset) => (
           <option key={preset.id} value={preset.id}>
@@ -451,6 +453,7 @@ export function CloudsWidget() {
         }
         value={clouds.motionMode}
         variant="inline"
+        copyable={false}
       >
         <option value="static">Static</option>
         <option value="dynamic">Dynamic</option>

@@ -256,6 +256,7 @@ export function FieldGradientGroup({
         }
         value={value.mode}
         variant="inline"
+        copyable={false}
       >
         <option value="inverse-distance">Inverse Dist</option>
         <option value="gaussian">Gaussian</option>

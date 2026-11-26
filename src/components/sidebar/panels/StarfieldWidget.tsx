@@ -535,6 +535,7 @@ export function StarfieldWidget() {
           style={{ flex: 1, minWidth: 0 }}
           value={starfield.quality}
           variant="inline"
+          copyable={false}
         >
           <option value="low">Low</option>
           <option value="medium">Medium</option>
@@ -634,6 +635,7 @@ export function StarfieldWidget() {
               }}
               value={getMatchingClipPresetId(starfield.clip)}
               variant="inline"
+              copyable={false}
             >
               {CLIP_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>

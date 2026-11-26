@@ -252,6 +252,7 @@ export function SunWidget() {
             }}
             value={sun.occluderLayerId ?? "none"}
             variant="inline"
+            copyable={false}
           >
             <option value="none">None</option>
             {occluderCandidates.map((layer) => (

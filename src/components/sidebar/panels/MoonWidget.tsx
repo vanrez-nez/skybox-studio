@@ -257,6 +257,7 @@ export function MoonWidget() {
         }
         value={moon.style}
         variant="inline"
+        copyable={false}
       >
         <option value="realistic">Realistic</option>
         <option value="cartoon">Cartoon</option>
@@ -274,6 +275,7 @@ export function MoonWidget() {
         }
         value={String(moon.resolutionMode)}
         variant="inline"
+        copyable={false}
       >
         <option value="auto">Auto</option>
         {[128, 256, 512, 1024, 2048].map((resolution) => (
@@ -332,6 +334,7 @@ export function MoonWidget() {
         }}
         value={moon.lightLayerId ?? "manual"}
         variant="inline"
+        copyable={false}
       >
         <option value="manual">Manual</option>
         {lightReferences.map((layer) => (

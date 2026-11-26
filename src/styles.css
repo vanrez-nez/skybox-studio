@@ -53,6 +53,14 @@ tp-button > svg[slot^="icon-"] {
   block-size: 1em;
 }
 
+/* Library workaround (tweakpad/ui 0.5.3): an open accordion panel's height is measured from its body's
+   scrollHeight, but the body is a stretched grid item of that same fixed-height panel, so the measure
+   can only grow. Content that shrinks (removing layers) then leaves empty space. Remove once fixed
+   upstream. */
+tp-accordion-item::part(accordion-content-body) {
+  align-self: start;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

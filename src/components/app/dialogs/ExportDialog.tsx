@@ -198,6 +198,7 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
                 }
                 value={format}
                 variant="inline"
+                copyable={false}
               >
                 {BUNDLE_FORMATS.map((entry) => (
                   <option key={entry.id} value={entry.id}>

@@ -210,6 +210,7 @@ export function NumberField({
       type="number"
       value={draft ?? value.toFixed(decimals)}
       variant={variant}
+      copyable={false}
     />
   );
 }

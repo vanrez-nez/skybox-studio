@@ -262,6 +262,7 @@ export function SpotWidget() {
         }
         value={spot.colorMode}
         variant="inline"
+        copyable={false}
       >
         <option value="gradient">Gradient</option>
         <option value="light">Light</option>

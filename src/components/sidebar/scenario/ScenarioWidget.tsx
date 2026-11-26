@@ -19,6 +19,7 @@ export function ScenarioWidget() {
         onValueChange={(event) => setActiveScenario(String(event.detail.value))}
         value={activeScenarioId}
         variant="inline"
+        copyable={false}
       >
         {addons.map((addon) => (
           <option key={addon.id} value={addon.id}>

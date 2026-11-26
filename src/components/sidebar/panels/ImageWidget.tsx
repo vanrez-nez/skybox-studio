@@ -1,20 +1,9 @@
-import {
-  type ChangeEvent,
-  type ClipboardEvent,
-  type DragEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { type DragEvent, useEffect, useState } from "react";
+import { Maximize2, Trash2 } from "lucide-react";
+import { Button, Dialog, FileUpload, Image } from "@tweakpad/ui/react";
 
-import { Button } from "@/components/ui/primitives/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/primitives/dialog";
-import { ImagePreview } from "@/components/ui/composables/image-preview";
+import { ImagePreview } from "@/components/common/image-preview";
+import { NumberField } from "@/components/sidebar/fields";
 import {
   Point2Input,
   type LockConfig,
@@ -22,13 +11,8 @@ import {
   type Point2Value,
   type PointInputChangeOptions,
 } from "@/components/ui/composables/point-input";
-import { RotationField } from "@/components/ui/composables/rotation-field";
 import { Widget } from "./Widget";
-import {
-  createImageAssetId,
-  putImageAsset,
-} from "@/lib/image-assets";
-import { cn } from "@/lib/utils";
+import { createImageAssetId, putImageAsset } from "@/lib/image-assets";
 import {
   IMAGE_PLACEMENT_ELEVATION_LIMIT,
   placementFromPosition,
@@ -48,8 +32,6 @@ import {
 import { useWorkspaceStore } from "@/store/app";
 import { useSelectedLayerParams } from "@/store/use-selected-layer";
 
-const TRANSPARENT_PLACEHOLDER_ACTION_CLASS =
-  "bg-secondary text-secondary-foreground shadow-sm hover:bg-card!";
 const SCALE_LOCKS: LockConfig[] = [
   { pair: ["x", "y"], optional: true, defaultLocked: true },
 ];
@@ -62,7 +44,10 @@ function formatBytes(bytes: number) {
   }
 
   const units = ["B", "KB", "MB", "GB"];
-  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const unitIndex = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
   const value = bytes / 1024 ** unitIndex;
 
   return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
@@ -80,7 +65,9 @@ function readFileAsDataUrl(file: File) {
 
       reject(new Error("Image file could not be read."));
     });
-    reader.addEventListener("error", () => reject(reader.error ?? new Error("Image file could not be read.")));
+    reader.addEventListener("error", () =>
+      reject(reader.error ?? new Error("Image file could not be read.")),
+    );
     reader.readAsDataURL(file);
   });
 }
@@ -90,7 +77,9 @@ function getImageDimensions(src: string) {
     const imageElement = new window.Image();
 
     imageElement.addEventListener("load", () => resolve(imageElement));
-    imageElement.addEventListener("error", () => reject(new Error("Image dimensions could not be read.")));
+    imageElement.addEventListener("error", () =>
+      reject(new Error("Image dimensions could not be read.")),
+    );
     imageElement.src = src;
   });
 }
@@ -103,19 +92,23 @@ function getImageFileFromDataTransfer(dataTransfer: DataTransfer) {
     return fileFromFiles;
   }
 
-  return Array.from(dataTransfer.items)
-    .find((item) => item.type.startsWith("image/"))
-    ?.getAsFile() ?? null;
+  return (
+    Array.from(dataTransfer.items)
+      .find((item) => item.type.startsWith("image/"))
+      ?.getAsFile() ?? null
+  );
 }
 
 function hasImageDragData(dataTransfer: DataTransfer) {
-  return Array.from(dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"));
+  return Array.from(dataTransfer.items).some(
+    (item) => item.kind === "file" && item.type.startsWith("image/"),
+  );
 }
 
 function mergeChangedPointValue(
   currentValue: Point2Value,
   nextValue: Point2Value,
-  options?: PointInputChangeOptions
+  options?: PointInputChangeOptions,
 ): Point2Value {
   const changedAxes = options?.changedAxes?.length
     ? new Set(options.changedAxes)
@@ -128,14 +121,15 @@ function mergeChangedPointValue(
 }
 
 function isScalePairLocked(lockedPairs: LockPair[]) {
-  return lockedPairs.some(([firstAxis, secondAxis]) =>
-    firstAxis === SCALE_LOCK_PAIR[0] && secondAxis === SCALE_LOCK_PAIR[1]
+  return lockedPairs.some(
+    ([firstAxis, secondAxis]) =>
+      firstAxis === SCALE_LOCK_PAIR[0] && secondAxis === SCALE_LOCK_PAIR[1],
   );
 }
 
 function preserveNormalizedScaleRatio(
   nextScale: Point2Value,
-  options?: PointInputChangeOptions
+  options?: PointInputChangeOptions,
 ): Point2Value {
   if (!options?.sourceAxis) {
     return nextScale;
@@ -154,42 +148,53 @@ function clampScaleValue(value: number) {
   return Math.max(SCALE_MIN_NORMALIZED, value);
 }
 
-function formatDegreeValue(value: number) {
-  const roundedValue = Number(value.toFixed(1));
-
-  return Number.isInteger(roundedValue) ? roundedValue.toFixed(0) : `${roundedValue}`;
+function normalizeRotation(rotation: number) {
+  return ((Math.round(rotation) % 360) + 360) % 360;
 }
 
 function formatScaleValue(value: number) {
   const roundedValue = Number(value.toFixed(2));
 
-  return Number.isInteger(roundedValue) ? roundedValue.toFixed(0) : `${roundedValue}`;
+  return Number.isInteger(roundedValue)
+    ? roundedValue.toFixed(0)
+    : `${roundedValue}`;
 }
 
 export function ImageWidget() {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isDragActive, setIsDragActive] = useState(false);
-  const [scaleLockedPairs, setScaleLockedPairs] = useState<LockPair[]>([SCALE_LOCK_PAIR]);
-  const beginHistoryTransaction = useWorkspaceStore((state) => state.beginHistoryTransaction);
-  const commitHistoryTransaction = useWorkspaceStore((state) => state.commitHistoryTransaction);
+  const [scaleLockedPairs, setScaleLockedPairs] = useState<LockPair[]>([
+    SCALE_LOCK_PAIR,
+  ]);
+  const beginHistoryTransaction = useWorkspaceStore(
+    (state) => state.beginHistoryTransaction,
+  );
+  const commitHistoryTransaction = useWorkspaceStore(
+    (state) => state.commitHistoryTransaction,
+  );
   const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
-  const updateLayerParams = useWorkspaceStore((state) => state.updateLayerParams);
-  const updateSelectedLayerParams = useWorkspaceStore((state) => state.updateSelectedLayerParams);
-  const image = useSelectedLayerParams<ImageState>("image") ?? createDefaultImageState();
+  const updateLayerParams = useWorkspaceStore(
+    (state) => state.updateLayerParams,
+  );
+  const updateSelectedLayerParams = useWorkspaceStore(
+    (state) => state.updateSelectedLayerParams,
+  );
+  const image =
+    useSelectedLayerParams<ImageState>("image") ?? createDefaultImageState();
   const clearImage = () =>
-    updateSelectedLayerParams((params) => imageOps.clearImageState(params as ImageState));
+    updateSelectedLayerParams((params) =>
+      imageOps.clearImageState(params as ImageState),
+    );
   const setImage = (nextImage: ImageState) =>
     updateSelectedLayerParams(() => imageOps.replaceImageState(nextImage));
   const setImagePlacement = (
     layerId: string,
     placement: ImagePlacement | null,
-    options?: { history?: "checkpoint" | "skip" }
+    options?: { history?: "checkpoint" | "skip" },
   ) =>
     updateLayerParams(
       layerId,
       (params) => imageOps.setImagePlacement(params as ImageState, placement),
-      options
+      options,
     );
   const hasImage = Boolean(image.src);
 
@@ -219,39 +224,6 @@ export function ImageWidget() {
     setImage(nextImage);
   };
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    void loadImageFile(event.target.files?.[0]);
-    event.target.value = "";
-  };
-
-  const handlePaste = (event: ClipboardEvent<HTMLElement>) => {
-    const file = getImageFileFromDataTransfer(event.clipboardData);
-
-    if (!file) {
-      return;
-    }
-
-    event.preventDefault();
-    void loadImageFile(file);
-  };
-
-  const handleDragEnter = (event: DragEvent<HTMLElement>) => {
-    if (!hasImageDragData(event.dataTransfer)) {
-      return;
-    }
-
-    event.preventDefault();
-    setIsDragActive(true);
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLElement>) => {
-    if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      return;
-    }
-
-    setIsDragActive(false);
-  };
-
   const handleDragOver = (event: DragEvent<HTMLElement>) => {
     if (!hasImageDragData(event.dataTransfer)) {
       return;
@@ -259,7 +231,6 @@ export function ImageWidget() {
 
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
-    setIsDragActive(true);
   };
 
   const handleDrop = (event: DragEvent<HTMLElement>) => {
@@ -270,7 +241,6 @@ export function ImageWidget() {
     }
 
     event.preventDefault();
-    setIsDragActive(false);
     void loadImageFile(file);
   };
 
@@ -300,13 +270,16 @@ export function ImageWidget() {
   const imageInfo = hasImage
     ? `${image.fileName || "Image"} · ${image.width} x ${image.height} · ${formatBytes(image.byteSize)}`
     : "";
-  const canEditPlacement = Boolean(hasImage && image.placement && selectedLayerId);
+  const canEditPlacement = Boolean(
+    hasImage && image.placement && selectedLayerId,
+  );
 
   const getLatestImagePlacement = () => {
     const state = useWorkspaceStore.getState();
     const layerId = selectedLayerId || state.selectedLayerId;
     const layer = state.effectLayers.find(
-      (effectLayer) => effectLayer.id === layerId && effectLayer.type === "image"
+      (effectLayer) =>
+        effectLayer.id === layerId && effectLayer.type === "image",
     );
 
     if (!layer || layer.type !== "image") {
@@ -325,24 +298,28 @@ export function ImageWidget() {
     };
   };
 
-  const updatePlacementPosition = (position: Point2Value, options?: PointInputChangeOptions) => {
+  const updatePlacementPosition = (axis: "x" | "y", value: number) => {
     const latestImagePlacement = getLatestImagePlacement();
 
     if (!latestImagePlacement) {
       return;
     }
 
-    const currentPosition = positionFromPlacement(latestImagePlacement.placement);
-    const nextPosition = mergeChangedPointValue(currentPosition, position, options);
+    const nextPosition = {
+      ...positionFromPlacement(latestImagePlacement.placement),
+      [axis]: value,
+    };
 
     setImagePlacement(
       latestImagePlacement.layerId,
       placementFromPosition(latestImagePlacement.placement, nextPosition),
-      options
     );
   };
 
-  const updatePlacementScale = (scale: Point2Value, options?: PointInputChangeOptions) => {
+  const updatePlacementScale = (
+    scale: Point2Value,
+    options?: PointInputChangeOptions,
+  ) => {
     const latestImagePlacement = getLatestImagePlacement();
 
     if (!latestImagePlacement) {
@@ -362,13 +339,13 @@ export function ImageWidget() {
     setImagePlacement(
       latestImagePlacement.layerId,
       placementFromScale(latestImagePlacement.placement, clampedScale),
-      options
+      options,
     );
   };
 
   const updatePlacementRotation = (
     rotation: number,
-    options?: { history?: "checkpoint" | "skip" }
+    options?: { history?: "checkpoint" | "skip" },
   ) => {
     const latestImagePlacement = getLatestImagePlacement();
 
@@ -379,103 +356,78 @@ export function ImageWidget() {
     setImagePlacement(
       latestImagePlacement.layerId,
       placementFromRotation(latestImagePlacement.placement, rotation),
-      options
+      options,
     );
   };
 
-  return (
-    <Widget
-      title="Image"
-      contentClassName="flex flex-col gap-3"
-      onPaste={handlePaste}
-      tabIndex={0}
-    >
-      <input
-        ref={fileInputRef}
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileChange}
-        type="file"
-      />
+  const beginPlacement = () =>
+    beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE);
+  const commitPlacement = () =>
+    commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE);
+  const imageAlt = image.fileName || "Image layer";
 
-      <div
-        className={cn(
-          "relative flex aspect-video min-h-32 items-center justify-center overflow-hidden rounded-md border border-dashed",
-          hasImage ? "transparent-checker" : "bg-background hover:bg-muted/40",
-          isDragActive && "bg-muted/60"
-        )}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-      >
-        {hasImage && image.src ? (
-          <>
-            <button
-              aria-label="Preview image"
-              className="absolute inset-0 cursor-zoom-in"
-              onClick={() => setIsDialogOpen(true)}
-              type="button"
-            >
-              <img
-                alt={image.fileName || "Image layer"}
-                className="size-full object-contain"
-                src={image.src}
-              />
-            </button>
+  return (
+    <Widget title="Image" value="image">
+      {hasImage && image.src ? (
+        // Loaded: the thumbnail still takes a dropped image to replace it (paste is document-wide).
+        <div
+          className="transparent-checker relative overflow-hidden rounded-md border"
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+        >
+          <Image alt={imageAlt} fit="contain" ratio={16 / 9} src={image.src} />
+          <div className="absolute top-2 right-2 flex gap-2">
             <Button
-              aria-label="Remove image"
-              className={cn(
-                TRANSPARENT_PLACEHOLDER_ACTION_CLASS,
-                "absolute top-2 right-2 hover:text-destructive"
-              )}
-              onClick={(event) => {
-                event.stopPropagation();
-                clearImage();
-              }}
+              onClick={() => setIsDialogOpen(true)}
               size="icon-sm"
-              type="button"
               variant="secondary"
             >
-              <Trash2 />
+              <Maximize2 aria-hidden slot="icon-start" />
+              Preview image
             </Button>
-          </>
-        ) : (
-          <button
-            aria-label="Load image"
-            className="flex size-full flex-col items-center justify-center gap-1 px-3 text-center text-muted-foreground"
-            onClick={() => fileInputRef.current?.click()}
-            type="button"
-          >
-            <ImagePlus aria-hidden="true" />
-            <span className="text-xs text-foreground">Drop an Image or Click to load</span>
-            <span className="text-[0.6875rem]">Supported: PNG, JPG, WebP, GIF, SVG</span>
-          </button>
-        )}
-      </div>
+            <Button onClick={clearImage} size="icon-sm" variant="secondary">
+              <Trash2 aria-hidden slot="icon-start" />
+              Remove image
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <FileUpload
+          accept="image/*"
+          onTpValueChange={(event) => void loadImageFile(event.detail.value[0])}
+          showItems={false}
+          size="sm"
+        >
+          <span slot="title">Drop an Image or Click to load</span>
+          <span slot="description">Supported: PNG, JPG, WebP, GIF, SVG</span>
+        </FileUpload>
+      )}
 
       {canEditPlacement && image.placement ? (
-        <div className="widget-point-groups">
-          <Point2Input
-            fields={{
-              x: { label: "X", min: -180, max: 180, step: 1 },
-              y: {
-                label: "Y",
-                min: -IMAGE_PLACEMENT_ELEVATION_LIMIT,
-                max: IMAGE_PLACEMENT_ELEVATION_LIMIT,
-                step: 1,
-              },
-            }}
-            formatValue={formatDegreeValue}
-            label="Position"
-            layout="vertical"
-            onBlur={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onFocus={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionEnd={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionStart={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onValueChange={updatePlacementPosition}
-            value={positionFromPlacement(image.placement)}
+        <>
+          <NumberField
+            label="Position X"
+            max={180}
+            min={-180}
+            onInteractionEnd={commitPlacement}
+            onInteractionStart={beginPlacement}
+            onValueChange={(value) => updatePlacementPosition("x", value)}
+            precision={1}
+            step={1}
+            value={positionFromPlacement(image.placement).x}
           />
+          <NumberField
+            label="Position Y"
+            max={IMAGE_PLACEMENT_ELEVATION_LIMIT}
+            min={-IMAGE_PLACEMENT_ELEVATION_LIMIT}
+            onInteractionEnd={commitPlacement}
+            onInteractionStart={beginPlacement}
+            onValueChange={(value) => updatePlacementPosition("y", value)}
+            precision={1}
+            step={1}
+            value={positionFromPlacement(image.placement).y}
+          />
+          {/* Lockable pair: no library equivalent yet, so this stays the shadcn-based Point2Input. */}
           <Point2Input
             fields={{
               x: { label: "X" },
@@ -487,46 +439,42 @@ export function ImageWidget() {
             lockedPairs={scaleLockedPairs}
             locks={SCALE_LOCKS}
             min={SCALE_MIN_NORMALIZED}
-            onBlur={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onFocus={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionEnd={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionStart={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
+            onBlur={commitPlacement}
+            onFocus={beginPlacement}
+            onInteractionEnd={commitPlacement}
+            onInteractionStart={beginPlacement}
             onLockedPairsChange={setScaleLockedPairs}
             onValueChange={updatePlacementScale}
             step={0.1}
             value={scaleFromPlacement(image.placement)}
           />
-          <RotationField
-            ariaLabel="Image rotation"
-            className="widget-point-group-wide"
-            inputAriaLabel="Image rotation"
+          <NumberField
             label="Rotation"
-            layout="stacked"
-            onBlur={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onFocus={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionEnd={() => commitHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onInteractionStart={() => beginHistoryTransaction(IMAGE_PLACEMENT_TRANSACTION_SCOPE)}
-            onValueChange={updatePlacementRotation}
-            sizeMode="fluid"
-            value={rotationFromPlacement(image.placement)}
+            onInteractionEnd={commitPlacement}
+            onInteractionStart={beginPlacement}
+            onValueChange={(rotation) =>
+              updatePlacementRotation(normalizeRotation(rotation))
+            }
+            precision={0}
+            step={1}
+            value={normalizeRotation(rotationFromPlacement(image.placement))}
           />
-        </div>
+        </>
       ) : null}
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="w-auto max-w-none gap-3 p-4 pt-12 sm:max-w-none">
-          <DialogTitle className="sr-only">Image preview</DialogTitle>
-          <p className="absolute top-4 left-4 max-w-[calc(100%-4rem)] truncate text-xs text-muted-foreground">
-            {imageInfo}
-          </p>
-          <ImagePreview
-            alt={image.fileName || "Image layer"}
-            className="h-[400px] max-h-[70vh] min-h-64 w-[600px]"
-            naturalHeight={image.height}
-            naturalWidth={image.width}
-            src={image.src ?? null}
-          />
-        </DialogContent>
+      <Dialog
+        description={imageInfo}
+        label="Image preview"
+        onOpenChange={(event) => setIsDialogOpen(event.detail.value)}
+        open={isDialogOpen}
+      >
+        <ImagePreview
+          alt={imageAlt}
+          className="aspect-video w-full"
+          naturalHeight={image.height}
+          naturalWidth={image.width}
+          src={image.src ?? null}
+        />
       </Dialog>
     </Widget>
   );

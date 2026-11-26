@@ -1,6 +1,7 @@
 import { Eye, PencilRuler, type LucideIcon } from "lucide-react";
+import { Toggle, ToggleGroup } from "@tweakpad/ui/react";
 
-import { TabsList, TabsTrigger } from "@/components/ui/primitives/tabs";
+import { useWorkspaceStore } from "@/store/app";
 import { workspaceViews, type WorkspaceView } from "@/store/modules/scene";
 
 const viewIcons: Record<WorkspaceView, LucideIcon> = {
@@ -9,22 +10,33 @@ const viewIcons: Record<WorkspaceView, LucideIcon> = {
 };
 
 export function ViewTabs() {
+  const activeView = useWorkspaceStore((state) => state.activeView);
+  const setActiveView = useWorkspaceStore((state) => state.setActiveView);
+
   return (
-    <TabsList aria-label="Workspace views" className="h-8">
+    <ToggleGroup
+      label="Workspace views"
+      onValueChange={(event) => {
+        // One view is always active: re-pressing it proposes an empty selection, never accepted.
+        const [view] = event.detail.value;
+
+        if (view) {
+          setActiveView(view as WorkspaceView);
+        }
+      }}
+      size="sm"
+      value={[activeView]}
+    >
       {workspaceViews.map((view) => {
         const Icon = viewIcons[view.id];
 
         return (
-          <TabsTrigger
-            key={view.id}
-            value={view.id}
-            className="gap-1.5 leading-none"
-          >
-            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          <Toggle key={view.id} value={view.id}>
+            <Icon aria-hidden size="1em" />
             {view.label}
-          </TabsTrigger>
+          </Toggle>
         );
       })}
-    </TabsList>
+    </ToggleGroup>
   );
 }

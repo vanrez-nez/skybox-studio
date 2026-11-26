@@ -39,7 +39,10 @@ const paneHost = document.getElementById("pane") as HTMLDivElement;
 const statusEl = document.getElementById("status") as HTMLSpanElement;
 const zipInput = document.getElementById("zip-input") as HTMLInputElement;
 
-const renderer = new THREE.WebGPURenderer({ antialias: true });
+// MSAA is opt-in (?msaa=1): the scene is 13 triangles of full-screen sky with no geometric edges,
+// so multisampling buys nothing visible while paying store/resolve bandwidth on the whole buffer.
+const msaa = new URLSearchParams(window.location.search).has("msaa");
+const renderer = new THREE.WebGPURenderer({ antialias: msaa });
 
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -278,6 +281,11 @@ function tick() {
 
   if (lastFrameAt) {
     frameDurations.push(now - lastFrameAt);
+    // ~10 minutes at 165Hz; enough for any measurement window without
+    // growing without bound over a long-lived tab.
+    if (frameDurations.length > 100000) {
+      frameDurations.splice(0, frameDurations.length - 100000);
+    }
   }
 
   lastFrameAt = now;
@@ -298,11 +306,15 @@ let lastFrameAt = 0;
       captureRequest = resolve;
     }),
   controls,
-  frameStats: () => {
+  frameStats: (droppedThresholdMs = 9) => {
     const sorted = [...frameDurations].sort((a, b) => a - b);
 
     return {
       count: sorted.length,
+      droppedPct:
+        sorted.length === 0
+          ? 0
+          : (100 * sorted.filter((ms) => ms > droppedThresholdMs).length) / sorted.length,
       p50: sorted[Math.floor(sorted.length * 0.5)] ?? 0,
       p95: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
     };

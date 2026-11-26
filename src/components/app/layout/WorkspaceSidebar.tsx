@@ -1,37 +1,49 @@
 import { LayersWidget } from "@/components/sidebar/layers/LayersWidget";
 import { ScenarioWidget } from "@/components/sidebar/scenario/ScenarioWidget";
 import { SceneWidget } from "@/components/sidebar/scenario/SceneWidget";
-import { getEffectLayerAddon } from "@/effects/effect-layer";
+import { SectionStack } from "@/components/sidebar/section-stack";
+import {
+  getEffectLayerAddon,
+  getEffectLayerAddons,
+} from "@/effects/effect-layer";
 import { useWorkspaceStore } from "@/store/app";
+
+const FIXED_SECTIONS = ["layers", "scenario", "scene"];
 
 export function WorkspaceSidebar() {
   const activeView = useWorkspaceStore((state) => state.activeView);
   const selectedLayer = useWorkspaceStore((state) =>
-    state.effectLayers.find((layer) => layer.id === state.selectedLayerId)
+    state.effectLayers.find((layer) => layer.id === state.selectedLayerId),
   );
 
-  const SelectedPanel = selectedLayer ? getEffectLayerAddon(selectedLayer.type).Panel : undefined;
+  // Every panel the sidebar can show: the fixed ones plus one per registered layer type (each layer
+  // panel's Widget value is its layer type).
+  const sections = [
+    ...FIXED_SECTIONS,
+    ...getEffectLayerAddons().map((addon) => addon.type),
+  ];
+  const SelectedPanel = selectedLayer
+    ? getEffectLayerAddon(selectedLayer.type).Panel
+    : undefined;
 
   return (
     <aside
       aria-label="Workspace sidebar"
-      className="flex h-full min-h-0 w-full flex-col gap-2 overflow-y-auto overflow-x-hidden bg-sidebar p-2"
+      className="min-h-full w-full bg-card p-2"
     >
-      {activeView === "preview" ? (
-        <>
-          <ScenarioWidget />
-          <SceneWidget />
-        </>
-      ) : (
-        <>
-          <LayersWidget />
-          {SelectedPanel ? (
-            <div className="min-h-0 flex-1 overflow-hidden [&>.widget-panel]:h-full">
-              <SelectedPanel />
-            </div>
-          ) : null}
-        </>
-      )}
+      <SectionStack values={sections} variant="separated">
+        {activeView === "preview" ? (
+          <>
+            <ScenarioWidget />
+            <SceneWidget />
+          </>
+        ) : (
+          <>
+            <LayersWidget />
+            {SelectedPanel ? <SelectedPanel /> : null}
+          </>
+        )}
+      </SectionStack>
     </aside>
   );
 }

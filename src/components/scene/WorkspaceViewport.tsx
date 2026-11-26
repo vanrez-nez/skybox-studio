@@ -16,9 +16,7 @@ export function WorkspaceViewport() {
       className="relative h-full w-full overflow-hidden"
     >
       <ThreeWorkspaceScene mode={activeView} />
-      {/* p-0 so the TabsList's own padding is the panel's padding — otherwise the pill sits
-          inside a second, larger box. */}
-      <FloatingActionPanel className="p-0" placement="top-center">
+      <FloatingActionPanel placement="top-center">
         <ViewTabs />
       </FloatingActionPanel>
       {activeView === "editor" ? <EditorActionPanel /> : null}

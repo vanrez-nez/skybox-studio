@@ -2,21 +2,18 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { HotkeyManager } from "@tanstack/hotkeys";
 import type { RegisterableHotkey } from "@tanstack/hotkeys";
 
-import { Kbd, KbdGroup } from "@/components/ui/primitives/kbd";
 import {
+  Button,
+  Kbd,
+  KbdGroup,
+  Menu,
+  MenuCheckboxItem,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   Menubar,
-  MenubarCheckboxItem,
-  MenubarContent,
-  MenubarItem,
-  MenubarMenu,
-  MenubarRadioGroup,
-  MenubarRadioItem,
-  MenubarSeparator,
-  MenubarSub,
-  MenubarSubContent,
-  MenubarSubTrigger,
-  MenubarTrigger,
-} from "@/components/ui/primitives/menubar";
+  Separator,
+} from "@tweakpad/ui/react";
 import { useWorkspaceStore } from "@/store/app";
 import {
   type CameraRotationMode,
@@ -66,13 +63,12 @@ const LAYER_POSITION_HOTKEYS = LAYER_POSITION_MODIFIERS.flatMap((modifier) =>
   LAYER_POSITION_DIRECTIONS.map((direction) => ({
     delta: direction.delta,
     hotkey: { key: direction.key, ...modifier } satisfies RegisterableHotkey,
-  }))
+  })),
 );
 
 const menuItems: Array<{
   id: MenuId;
   label: string;
-  items?: AppMenuItem[];
 }> = [
   {
     id: "file",
@@ -92,16 +88,8 @@ function isMacPlatform() {
   return /Mac|iPhone|iPad/.test(navigator.platform);
 }
 
-function getModifierKeyLabel() {
-  return isMacPlatform() ? "⌘" : "Ctrl";
-}
-
 function getDeleteShortcutKey() {
   return isMacPlatform() ? "Backspace" : "Delete";
-}
-
-function getDeleteShortcutLabel() {
-  return isMacPlatform() ? "⌫" : "Delete";
 }
 
 function getLayerPositionNudgeStep(event: KeyboardEvent) {
@@ -112,11 +100,12 @@ function getLayerPositionNudgeStep(event: KeyboardEvent) {
   return event.shiftKey ? 10 : 1;
 }
 
+// Display-only hint; the hotkeys themselves are registered with @tanstack/hotkeys below.
 function Shortcut({ keys }: { keys: string[] }) {
   return (
-    <KbdGroup className="ml-auto pl-8">
+    <KbdGroup data-menu-shortcut="" separator="none">
       {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
+        <Kbd key={key} value={key} />
       ))}
     </KbdGroup>
   );
@@ -128,27 +117,59 @@ export function AppMenu() {
   const redoHistory = useWorkspaceStore((state) => state.redoHistory);
   const canUndo = useWorkspaceStore((state) => state.historyPast.length > 0);
   const canRedo = useWorkspaceStore((state) => state.historyFuture.length > 0);
-  const cameraRotationMode = useWorkspaceStore((state) => state.cameraRotationMode);
+  const cameraRotationMode = useWorkspaceStore(
+    (state) => state.cameraRotationMode,
+  );
   const effectLayers = useWorkspaceStore((state) => state.effectLayers);
   const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
   const sceneRenderMode = useWorkspaceStore((state) => state.sceneRenderMode);
   const skyGeometryType = useWorkspaceStore((state) => state.skyGeometryType);
-  const showGroundPlaneHelper = useWorkspaceStore((state) => state.showGroundPlaneHelper);
-  const showOrientationGizmo = useWorkspaceStore((state) => state.showOrientationGizmo);
+  const showGroundPlaneHelper = useWorkspaceStore(
+    (state) => state.showGroundPlaneHelper,
+  );
+  const showOrientationGizmo = useWorkspaceStore(
+    (state) => state.showOrientationGizmo,
+  );
   const showSkyGeometry = useWorkspaceStore((state) => state.showSkyGeometry);
-  const setSceneRenderMode = useWorkspaceStore((state) => state.setSceneRenderMode);
-  const setCameraRotationMode = useWorkspaceStore((state) => state.setCameraRotationMode);
-  const setSkyGeometryType = useWorkspaceStore((state) => state.setSkyGeometryType);
-  const setShowGroundPlaneHelper = useWorkspaceStore((state) => state.setShowGroundPlaneHelper);
-  const setShowOrientationGizmo = useWorkspaceStore((state) => state.setShowOrientationGizmo);
-  const setShowSkyGeometry = useWorkspaceStore((state) => state.setShowSkyGeometry);
-  const deleteSelectedEffectLayer = useWorkspaceStore((state) => state.deleteSelectedEffectLayer);
-  const emitLayerFocusRequest = useWorkspaceStore((state) => state.emitLayerFocusRequest);
-  const applyEffectLayerModifier = useWorkspaceStore((state) => state.applyEffectLayerModifier);
-  const beginHistoryTransaction = useWorkspaceStore((state) => state.beginHistoryTransaction);
-  const commitHistoryTransaction = useWorkspaceStore((state) => state.commitHistoryTransaction);
-  const setEffectLayerLocked = useWorkspaceStore((state) => state.setEffectLayerLocked);
-  const toggleEffectLayerEnabled = useWorkspaceStore((state) => state.toggleEffectLayerEnabled);
+  const setSceneRenderMode = useWorkspaceStore(
+    (state) => state.setSceneRenderMode,
+  );
+  const setCameraRotationMode = useWorkspaceStore(
+    (state) => state.setCameraRotationMode,
+  );
+  const setSkyGeometryType = useWorkspaceStore(
+    (state) => state.setSkyGeometryType,
+  );
+  const setShowGroundPlaneHelper = useWorkspaceStore(
+    (state) => state.setShowGroundPlaneHelper,
+  );
+  const setShowOrientationGizmo = useWorkspaceStore(
+    (state) => state.setShowOrientationGizmo,
+  );
+  const setShowSkyGeometry = useWorkspaceStore(
+    (state) => state.setShowSkyGeometry,
+  );
+  const deleteSelectedEffectLayer = useWorkspaceStore(
+    (state) => state.deleteSelectedEffectLayer,
+  );
+  const emitLayerFocusRequest = useWorkspaceStore(
+    (state) => state.emitLayerFocusRequest,
+  );
+  const applyEffectLayerModifier = useWorkspaceStore(
+    (state) => state.applyEffectLayerModifier,
+  );
+  const beginHistoryTransaction = useWorkspaceStore(
+    (state) => state.beginHistoryTransaction,
+  );
+  const commitHistoryTransaction = useWorkspaceStore(
+    (state) => state.commitHistoryTransaction,
+  );
+  const setEffectLayerLocked = useWorkspaceStore(
+    (state) => state.setEffectLayerLocked,
+  );
+  const toggleEffectLayerEnabled = useWorkspaceStore(
+    (state) => state.toggleEffectLayerEnabled,
+  );
   const [lastLoadedFile, setLastLoadedFile] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadInputRef = useRef<HTMLInputElement | null>(null);
@@ -163,25 +184,27 @@ export function AppMenu() {
   const layerTransformKeyboardTimerRef = useRef<number | null>(null);
   const selectedLayerIdRef = useRef(selectedLayerId);
   const toggleEffectLayerEnabledRef = useRef(toggleEffectLayerEnabled);
-  const modifierKeyLabel = getModifierKeyLabel();
   const deleteShortcutKey = getDeleteShortcutKey();
-  const deleteShortcutLabel = getDeleteShortcutLabel();
-  const selectedLayer = effectLayers.find((layer) => layer.id === selectedLayerId);
+  const selectedLayer = effectLayers.find(
+    (layer) => layer.id === selectedLayerId,
+  );
   const hasSelectedLayer = Boolean(selectedLayer);
-  const canFocusSelectedLayer = Boolean(getEffectLayerFocusTarget(selectedLayer));
+  const canFocusSelectedLayer = Boolean(
+    getEffectLayerFocusTarget(selectedLayer),
+  );
   const isSelectedLayerLocked = Boolean(selectedLayer?.locked);
   const editMenuItems: AppMenuItem[] = [
     {
       disabled: !canUndo,
       id: "edit.undo",
       label: "Undo",
-      shortcut: [modifierKeyLabel, "Z"],
+      shortcut: ["mod", "Z"],
     },
     {
       disabled: !canRedo,
       id: "edit.redo",
       label: "Redo",
-      shortcut: [modifierKeyLabel, "⇧", "Z"],
+      shortcut: ["mod", "shift", "Z"],
     },
   ];
   const layerMenuItems: AppMenuItem[] = [
@@ -189,19 +212,19 @@ export function AppMenu() {
       disabled: !canFocusSelectedLayer,
       id: "layer.focus",
       label: "Focus",
-      shortcut: [modifierKeyLabel, "F"],
+      shortcut: ["mod", "F"],
     },
     {
       disabled: !hasSelectedLayer,
       id: "layer.toggle-visibility",
       label: "Toggle Visibility",
-      shortcut: [modifierKeyLabel, "H"],
+      shortcut: ["mod", "H"],
     },
     {
       disabled: !hasSelectedLayer,
       id: "layer.delete",
       label: "Delete",
-      shortcut: [deleteShortcutLabel],
+      shortcut: [deleteShortcutKey],
     },
     {
       disabled: !hasSelectedLayer || isSelectedLayerLocked,
@@ -274,16 +297,16 @@ export function AppMenu() {
 
       layerTransformKeyboardTimerRef.current = window.setTimeout(
         commitKeyboardTransform,
-        LAYER_TRANSFORM_KEYBOARD_COMMIT_DELAY_MS
+        LAYER_TRANSFORM_KEYBOARD_COMMIT_DELAY_MS,
       );
     };
     const nudgeSelectedLayerPosition = (
       event: KeyboardEvent,
-      direction: { x: number; y: number }
+      direction: { x: number; y: number },
     ) => {
       const state = useWorkspaceStore.getState();
       const selectedLayer = state.effectLayers.find(
-        (effectLayer) => effectLayer.id === state.selectedLayerId
+        (effectLayer) => effectLayer.id === state.selectedLayerId,
       );
 
       if (
@@ -311,7 +334,7 @@ export function AppMenu() {
           interface: "2d-position",
           operation: "translate",
         },
-        { history: "skip" }
+        { history: "skip" },
       );
       scheduleKeyboardTransformCommit();
     };
@@ -325,7 +348,7 @@ export function AppMenu() {
         meta: { name: "Undo" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const redoHandle = hotkeys.register(
       "Mod+Shift+Z",
@@ -337,7 +360,7 @@ export function AppMenu() {
         meta: { name: "Redo" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     // preventDefault matters here: Mod+N would otherwise open a browser window and Mod+O a file picker.
     const newDocumentHandle = hotkeys.register(
@@ -350,7 +373,7 @@ export function AppMenu() {
         meta: { name: "New Document" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const openDocumentHandle = hotkeys.register(
       "Mod+O",
@@ -362,7 +385,7 @@ export function AppMenu() {
         meta: { name: "Open Document" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const toggleVisibilityHandle = hotkeys.register(
       "Mod+H",
@@ -378,14 +401,14 @@ export function AppMenu() {
         meta: { name: "Toggle Layer Visibility" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const focusLayerHandle = hotkeys.register(
       "Mod+F",
       () => {
         const state = useWorkspaceStore.getState();
         const layer = state.effectLayers.find(
-          (effectLayer) => effectLayer.id === state.selectedLayerId
+          (effectLayer) => effectLayer.id === state.selectedLayerId,
         );
 
         if (layer && getEffectLayerFocusTarget(layer)) {
@@ -397,7 +420,7 @@ export function AppMenu() {
         meta: { name: "Focus Layer" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const deleteHandle = hotkeys.register(
       deleteShortcutKey,
@@ -411,7 +434,7 @@ export function AppMenu() {
         meta: { name: "Delete Layer" },
         preventDefault: true,
         stopPropagation: true,
-      }
+      },
     );
     const layerPositionHandles = LAYER_POSITION_HOTKEYS.map((positionHotkey) =>
       hotkeys.register(
@@ -422,8 +445,8 @@ export function AppMenu() {
           meta: { name: "Nudge Layer Position" },
           preventDefault: true,
           stopPropagation: true,
-        }
-      )
+        },
+      ),
     );
 
     return () => {
@@ -447,7 +470,10 @@ export function AppMenu() {
         throw new Error("Not a Skybox Studio document.");
       }
 
-      importDocumentFromFile(parsed, file.name.replace(/\.skybox\.json$|\.json$/i, ""));
+      importDocumentFromFile(
+        parsed,
+        file.name.replace(/\.skybox\.json$|\.json$/i, ""),
+      );
       setLastLoadedFile(file.name);
       setLoadError(null);
     } catch (error) {
@@ -505,162 +531,178 @@ export function AppMenu() {
     emitMenuEvent(id);
   }
 
-  function renderCommandMenu(items: AppMenuItem[]) {
-    return (
-      <MenubarContent>
-        {items.map((menuItem) => (
-          <Fragment key={menuItem.id}>
-            {menuItem.separatorBefore ? <MenubarSeparator /> : null}
-            <MenubarItem
-              disabled={menuItem.disabled}
-              onSelect={() => handleMenuCommand(menuItem.id)}
-            >
-              <span>{menuItem.label}</span>
-              {menuItem.shortcut ? <Shortcut keys={menuItem.shortcut} /> : null}
-            </MenubarItem>
-          </Fragment>
-        ))}
-      </MenubarContent>
-    );
+  function renderCommandItems(items: AppMenuItem[]) {
+    return items.map((menuItem) => (
+      <Fragment key={menuItem.id}>
+        {menuItem.separatorBefore ? <Separator /> : null}
+        <MenuItem
+          disabled={menuItem.disabled}
+          onClick={() => handleMenuCommand(menuItem.id)}
+        >
+          <span>{menuItem.label}</span>
+          {menuItem.shortcut ? <Shortcut keys={menuItem.shortcut} /> : null}
+        </MenuItem>
+      </Fragment>
+    ));
   }
 
   function renderFileMenu() {
     return (
-      <MenubarContent>
-        <MenubarItem onSelect={() => newDocument()}>
+      <>
+        <MenuItem onClick={() => newDocument()}>
           <span>New</span>
-          <Shortcut keys={[modifierKeyLabel, "N"]} />
-        </MenubarItem>
-        <MenubarItem onSelect={() => duplicateActiveDocument()}>
+          <Shortcut keys={["mod", "N"]} />
+        </MenuItem>
+        <MenuItem onClick={() => duplicateActiveDocument()}>
           <span>Make a Copy</span>
-        </MenubarItem>
-        <MenubarItem onSelect={() => handleMenuCommand("file.open")}>
+        </MenuItem>
+        <MenuItem onClick={() => handleMenuCommand("file.open")}>
           <span>Open…</span>
-          <Shortcut keys={[modifierKeyLabel, "O"]} />
-        </MenubarItem>
-        <MenubarSeparator />
-        <MenubarSub>
-          <MenubarSubTrigger>Export</MenubarSubTrigger>
-          <MenubarSubContent>
-            {fileExportItems.map((menuItem) => (
-              <MenubarItem
-                key={menuItem.id}
-                disabled={menuItem.disabled}
-                onSelect={() => handleMenuCommand(menuItem.id)}
-              >
-                <span>{menuItem.label}</span>
-              </MenubarItem>
-            ))}
-          </MenubarSubContent>
-        </MenubarSub>
-        <MenubarSeparator />
-        <MenubarItem onSelect={() => loadInputRef.current?.click()}>
+          <Shortcut keys={["mod", "O"]} />
+        </MenuItem>
+        <Separator />
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Export
+          </Button>
+          {renderCommandItems(fileExportItems)}
+        </Menu>
+        <Separator />
+        <MenuItem onClick={() => loadInputRef.current?.click()}>
           <span>Load</span>
-        </MenubarItem>
-      </MenubarContent>
+        </MenuItem>
+      </>
     );
   }
 
   function renderViewMenu() {
     return (
-      <MenubarContent>
-        <MenubarSub>
-          <MenubarSubTrigger>Helpers</MenubarSubTrigger>
-          <MenubarSubContent>
-            <MenubarCheckboxItem
-              checked={showOrientationGizmo}
-              onCheckedChange={setShowOrientationGizmo}
-            >
-              Orientation Gizmo
-            </MenubarCheckboxItem>
-            <MenubarCheckboxItem
-              checked={showSkyGeometry}
-              onCheckedChange={setShowSkyGeometry}
-            >
-              Sky Geometry
-            </MenubarCheckboxItem>
-            <MenubarCheckboxItem
-              checked={showGroundPlaneHelper}
-              onCheckedChange={setShowGroundPlaneHelper}
-            >
-              Ground Plane Helper
-            </MenubarCheckboxItem>
-          </MenubarSubContent>
-        </MenubarSub>
-        <MenubarSeparator />
-        <MenubarSub>
-          <MenubarSubTrigger>Camera Rotation</MenubarSubTrigger>
-          <MenubarSubContent>
-            <MenubarRadioGroup
-              onValueChange={(value) => setCameraRotationMode(value as CameraRotationMode)}
-              value={cameraRotationMode}
-            >
-              <MenubarRadioItem value="drag">Drag</MenubarRadioItem>
-              <MenubarRadioItem value="scroll">Scroll</MenubarRadioItem>
-            </MenubarRadioGroup>
-          </MenubarSubContent>
-        </MenubarSub>
-      </MenubarContent>
+      <>
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Helpers
+          </Button>
+          <MenuCheckboxItem
+            checked={showOrientationGizmo}
+            onCheckedChange={(event) =>
+              setShowOrientationGizmo(event.detail.value)
+            }
+          >
+            Orientation Gizmo
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            checked={showSkyGeometry}
+            onCheckedChange={(event) => setShowSkyGeometry(event.detail.value)}
+          >
+            Sky Geometry
+          </MenuCheckboxItem>
+          <MenuCheckboxItem
+            checked={showGroundPlaneHelper}
+            onCheckedChange={(event) =>
+              setShowGroundPlaneHelper(event.detail.value)
+            }
+          >
+            Ground Plane Helper
+          </MenuCheckboxItem>
+        </Menu>
+        <Separator />
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Camera Rotation
+          </Button>
+          <MenuRadioGroup
+            label="Camera Rotation"
+            onValueChange={(event) =>
+              setCameraRotationMode(event.detail.value as CameraRotationMode)
+            }
+            value={cameraRotationMode}
+          >
+            <MenuRadioItem value="drag">Drag</MenuRadioItem>
+            <MenuRadioItem value="scroll">Scroll</MenuRadioItem>
+          </MenuRadioGroup>
+        </Menu>
+      </>
     );
   }
 
   function renderSkyMenu() {
     return (
-      <MenubarContent>
-        <MenubarSub>
-          <MenubarSubTrigger>Geometry</MenubarSubTrigger>
-          <MenubarSubContent>
-            <MenubarRadioGroup
-              onValueChange={(value) => setSkyGeometryType(value as SkyGeometryType)}
-              value={skyGeometryType}
-            >
-              <MenubarRadioItem value="box">Box</MenubarRadioItem>
-              <MenubarRadioItem value="sphere">Sphere</MenubarRadioItem>
-            </MenubarRadioGroup>
-          </MenubarSubContent>
-        </MenubarSub>
-        <MenubarSeparator />
-        <MenubarSub>
-          <MenubarSubTrigger>Mode</MenubarSubTrigger>
-          <MenubarSubContent>
-            <MenubarRadioGroup
-              onValueChange={(value) => setSceneRenderMode(value as SceneRenderMode)}
-              value={sceneRenderMode === "texture-baked" ? "live" : sceneRenderMode}
-            >
-              <MenubarRadioItem value="live">Live</MenubarRadioItem>
-              <MenubarRadioItem disabled value="texture-baked">Texture Baked</MenubarRadioItem>
-            </MenubarRadioGroup>
-          </MenubarSubContent>
-        </MenubarSub>
-      </MenubarContent>
+      <>
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Geometry
+          </Button>
+          <MenuRadioGroup
+            label="Geometry"
+            onValueChange={(event) =>
+              setSkyGeometryType(event.detail.value as SkyGeometryType)
+            }
+            value={skyGeometryType}
+          >
+            <MenuRadioItem value="box">Box</MenuRadioItem>
+            <MenuRadioItem value="sphere">Sphere</MenuRadioItem>
+          </MenuRadioGroup>
+        </Menu>
+        <Separator />
+        <Menu portal={false}>
+          <Button slot="trigger" variant="ghost">
+            Mode
+          </Button>
+          <MenuRadioGroup
+            label="Mode"
+            onValueChange={(event) =>
+              setSceneRenderMode(event.detail.value as SceneRenderMode)
+            }
+            value={
+              sceneRenderMode === "texture-baked" ? "live" : sceneRenderMode
+            }
+          >
+            <MenuRadioItem value="live">Live</MenuRadioItem>
+            <MenuRadioItem disabled value="texture-baked">
+              Texture Baked
+            </MenuRadioItem>
+          </MenuRadioGroup>
+        </Menu>
+      </>
     );
+  }
+
+  function renderMenuContent(id: MenuId) {
+    switch (id) {
+      case "file":
+        return renderFileMenu();
+      case "edit":
+        return renderCommandItems(editMenuItems);
+      case "layer":
+        return renderCommandItems(layerMenuItems);
+      case "view":
+        return renderViewMenu();
+      case "sky":
+        return renderSkyMenu();
+    }
   }
 
   return (
     <div className="flex h-full min-w-0 items-center justify-self-start">
-      <Menubar
-        aria-label="Application menu"
-        className="h-8 border-0 bg-transparent p-0 shadow-none"
-      >
+      {/* Non-modal: an open menu leaves the rest of the page interactive. Activating an item closes it. */}
+      <Menubar aria-label="Application menu" modal={false}>
         {menuItems.map((item) => (
-          <MenubarMenu key={item.id}>
-            <MenubarTrigger onPointerDown={() => emitMenuEvent(item.id)}>
+          <Menu
+            align="start"
+            key={item.id}
+            onOpenChange={(event) => {
+              if (event.detail.value) {
+                emitMenuEvent(item.id);
+              }
+            }}
+            portal={false}
+            value={item.id}
+          >
+            <Button size="sm" slot="trigger" variant="ghost">
               {item.label}
-            </MenubarTrigger>
-            {item.id === "file"
-              ? renderFileMenu()
-              : item.id === "view"
-                ? renderViewMenu()
-                : item.id === "sky"
-                  ? renderSkyMenu()
-                  : item.id === "edit"
-                    ? renderCommandMenu(editMenuItems)
-                    : item.id === "layer"
-                      ? renderCommandMenu(layerMenuItems)
-                      : item.items
-                        ? renderCommandMenu(item.items)
-                        : null}
-          </MenubarMenu>
+            </Button>
+            {renderMenuContent(item.id)}
+          </Menu>
         ))}
       </Menubar>
 
@@ -679,7 +721,10 @@ export function AppMenu() {
           }
         }}
       />
-      <div aria-live="polite" className="min-w-0 truncate px-2 text-xs text-muted-foreground">
+      <div
+        aria-live="polite"
+        className="min-w-0 truncate px-2 text-xs text-muted-foreground"
+      >
         {loadError
           ? `Load failed: ${loadError}`
           : lastLoadedFile

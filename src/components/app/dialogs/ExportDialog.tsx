@@ -1,29 +1,18 @@
+import { TabPanel } from "@/components/common/tab-panel";
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-
-import { HelpHint } from "@/components/ui/composables/help-hint";
-import { MarkdownContent } from "@/components/ui/composables/markdown-content";
-import { Button } from "@/components/ui/primitives/button";
 import {
+  Button,
   Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/primitives/dialog";
-import { Progress } from "@/components/ui/primitives/progress";
-import {
+  Field,
+  Progress,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { Slider } from "@/components/ui/primitives/slider";
-import { Switch } from "@/components/ui/primitives/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives/tabs";
+  Switch,
+  Tabs,
+} from "@tweakpad/ui/react";
+
+import { SliderField } from "@/components/sidebar/fields";
+import { HelpHint } from "@/components/help/help-hint";
+import { MarkdownDocument } from "@/components/help/markdown-document";
 import { getSkyboxExporter } from "@/lib/skybox-exporters";
 import {
   buildProjectBundle,
@@ -58,37 +47,41 @@ function bundleQualityConfig(format: BundleAssetFormat) {
   return getSkyboxExporter(format)?.quality ?? null;
 }
 
+const QUALITY_FORMAT: Intl.NumberFormatOptions = {
+  maximumFractionDigits: 0,
+  style: "percent",
+};
+
+// Tab panels are matched to their tabs by a `value` attribute, which section elements are not
+// typed for in JSX.
 function RuntimeExportNextSteps() {
   return (
-    <Tabs className="min-w-0 gap-3" defaultValue="zip">
-      <TabsList>
-        <TabsTrigger value="zip">Use as .zip</TabsTrigger>
-        <TabsTrigger value="folder">Unzip to folder</TabsTrigger>
-      </TabsList>
-      <div className="min-w-0 max-h-[55vh] overflow-y-auto pr-1">
-        <TabsContent className="min-w-0" value="zip">
-          <MarkdownContent content={runtimeUsageZip} />
-        </TabsContent>
-        <TabsContent className="min-w-0" value="folder">
-          <MarkdownContent content={runtimeUsageFolder} />
-        </TabsContent>
-      </div>
+    <Tabs defaultValue="zip" label="Next steps">
+      <button slot="tab" type="button" value="zip">
+        Use as .zip
+      </button>
+      <button slot="tab" type="button" value="folder">
+        Unzip to folder
+      </button>
+      <TabPanel value="zip">
+        <MarkdownDocument source={runtimeUsageZip} />
+      </TabPanel>
+      <TabPanel value="folder">
+        <MarkdownDocument source={runtimeUsageFolder} />
+      </TabPanel>
     </Tabs>
   );
 }
 
 export function ImageExportDialog({ onOpenChange, open }: ExportDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-auto max-w-none sm:max-w-none">
-        <DialogHeader>
-          <DialogTitle>Export Image</DialogTitle>
-          <DialogDescription>
-            Bake the current sky to an equirectangular texture.
-          </DialogDescription>
-        </DialogHeader>
-        <BakePreview />
-      </DialogContent>
+    <Dialog
+      description="Bake the current sky to an equirectangular texture."
+      label="Export Image"
+      onOpenChange={(event) => onOpenChange(event.detail.value)}
+      open={open}
+    >
+      <BakePreview onCancel={() => onOpenChange(false)} />
     </Dialog>
   );
 }
@@ -117,7 +110,12 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
 
   const qualityConfig = bundleQualityConfig(format);
   // Keep the slider mounted for every format; PNG (no quality config) shows it disabled at 100%.
-  const sliderConfig = qualityConfig ?? { default: 1, max: 1, min: 0.1, step: 0.01 };
+  const sliderConfig = qualityConfig ?? {
+    default: 1,
+    max: 1,
+    min: 0.1,
+    step: 0.01,
+  };
 
   const handleFormatChange = (value: string) => {
     const nextFormat = value as BundleAssetFormat;
@@ -132,131 +130,144 @@ export function RuntimeExportDialog({ onOpenChange, open }: ExportDialogProps) {
     setProgress(0);
 
     try {
-      const { blob, fileName } = await buildProjectBundle(effectLayers, skyGeometryType, {
-        format,
-        onProgress: (completed, total) => setProgress(total ? completed / total : 1),
-        quality: qualityConfig ? quality : undefined,
-        visibleOnly,
-      });
+      const { blob, fileName } = await buildProjectBundle(
+        effectLayers,
+        skyGeometryType,
+        {
+          format,
+          onProgress: (completed, total) =>
+            setProgress(total ? completed / total : 1),
+          quality: qualityConfig ? quality : undefined,
+          visibleOnly,
+        },
+      );
 
       downloadBlob(blob, fileName);
       setExported(true);
     } catch (exportError) {
-      setError(exportError instanceof Error ? exportError.message : "Project export failed.");
+      setError(
+        exportError instanceof Error
+          ? exportError.message
+          : "Project export failed.",
+      );
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (isExporting ? undefined : onOpenChange(next))}>
-      <DialogContent className="sm:max-w-2xl" showCloseButton={!isExporting}>
-        {exported ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Export Runtime</DialogTitle>
-              <DialogDescription>
-                Your project was exported. Next steps to use your skybox in a project:
-              </DialogDescription>
-            </DialogHeader>
-            <RuntimeExportNextSteps />
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button">Done</Button>
-              </DialogClose>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Export Runtime</DialogTitle>
-              <DialogDescription>
-                Package the project (manifest.json + image assets) for the standalone runtime.
-              </DialogDescription>
-            </DialogHeader>
+    <Dialog
+      description={
+        exported
+          ? "Your project was exported. Next steps to use your skybox in a project:"
+          : "Package the project (manifest.json + image assets) for the standalone runtime."
+      }
+      label="Export Runtime"
+      // Exporting can't be interrupted: the close proposal is refused and the close control hidden.
+      onOpenChange={(event) =>
+        isExporting ? undefined : onOpenChange(event.detail.value)
+      }
+      open={open}
+      showCloseControl={!isExporting}
+    >
+      {exported ? (
+        <>
+          <RuntimeExportNextSteps />
+          <Button onClick={() => onOpenChange(false)} slot="footer">
+            Done
+          </Button>
+        </>
+      ) : (
+        <>
+          <div className="grid gap-4">
+            {/* Every row is an inline control inside a Field: the Field's label moves into the
+                row and its description sits underneath, so the three rows line up. */}
+            <Field
+              description="Compression for image layers."
+              label="Asset format"
+            >
+              <Select
+                onValueChange={(event) =>
+                  handleFormatChange(String(event.detail.value))
+                }
+                value={format}
+                variant="inline"
+              >
+                {BUNDLE_FORMATS.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
 
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex flex-col">
-                  <span className="text-sm">Asset format</span>
-                  <span className="text-xs text-muted-foreground">Compression for image layers.</span>
-                </div>
-                <Select onValueChange={handleFormatChange} value={format}>
-                  <SelectTrigger aria-label="Asset format" className="w-40 bg-background" size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BUNDLE_FORMATS.map((entry) => (
-                      <SelectItem key={entry.id} value={entry.id}>
-                        {entry.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className="flex shrink-0 items-center gap-0.5 text-sm">
-                  Quality
-                  <HelpHint
-                    ariaLabel="Asset quality help"
-                    doc={runtimeAssetQualityHelp}
-                    size="xs"
-                    trigger="hover"
-                  />
-                </span>
-                <Slider
-                  aria-label="Asset quality"
-                  className="flex-1"
-                  disabled={!qualityConfig}
-                  max={sliderConfig.max}
-                  min={sliderConfig.min}
-                  onValueChange={([value]) => setQuality(value)}
-                  step={sliderConfig.step}
-                  value={[qualityConfig ? quality : 1]}
+            <Field label="Quality">
+              <SliderField
+                disabled={!qualityConfig}
+                format={QUALITY_FORMAT}
+                max={sliderConfig.max}
+                min={sliderConfig.min}
+                onValueChange={(value) => setQuality(value)}
+                step={sliderConfig.step}
+                value={qualityConfig ? quality : 1}
+              />
+              <span slot="description">
+                Lossy formats only.{" "}
+                <HelpHint
+                  doc={runtimeAssetQualityHelp}
+                  label="Asset quality help"
+                  trigger="hover"
                 />
-                <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                  {qualityConfig ? `${Math.round(quality * 100)}%` : "—"}
-                </span>
-              </div>
+              </span>
+            </Field>
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex flex-col">
-                  <span className="text-sm">Only visible layers</span>
-                  <span className="text-xs text-muted-foreground">
-                    Exclude hidden layers and their assets.
-                  </span>
-                </div>
-                <Switch
-                  aria-label="Only visible layers"
-                  checked={visibleOnly}
-                  onCheckedChange={setVisibleOnly}
-                />
-              </div>
+            <Field
+              description="Exclude hidden layers and their assets."
+              label="Only visible layers"
+            >
+              <Switch
+                checked={visibleOnly}
+                onCheckedChange={(event) =>
+                  setVisibleOnly(event.detail.value === true)
+                }
+                variant="inline"
+              />
+            </Field>
 
-              {isExporting ? <Progress value={progress} /> : null}
+            {isExporting ? (
+              <Progress
+                label="Exporting"
+                maximum={1}
+                minimum={0}
+                value={progress}
+              />
+            ) : null}
 
-              {error ? (
-                <p className="text-xs text-destructive" role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </div>
+            {error ? (
+              <p className="text-xs text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </div>
 
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button disabled={isExporting} type="button" variant="ghost">
-                  Cancel
-                </Button>
-              </DialogClose>
-              <Button disabled={isExporting} onClick={handleExport} type="button">
-                {isExporting ? <Loader2 className="animate-spin" /> : null}
-                Export project
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
+          <Button
+            disabled={isExporting}
+            onClick={() => onOpenChange(false)}
+            slot="footer"
+            variant="ghost"
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={isExporting}
+            loadingPosition={isExporting ? "leading" : null}
+            onClick={handleExport}
+            slot="footer"
+          >
+            Export project
+          </Button>
+        </>
+      )}
     </Dialog>
   );
 }

@@ -1,25 +1,18 @@
-import { useRef } from "react";
+import { Button, Select } from "@tweakpad/ui/react";
 
-import { Button } from "@/components/ui/primitives/button";
-import { FieldGroup } from "@/components/ui/primitives/field-group";
-import { NumericDragField } from "@/components/ui/composables/numeric-drag-input";
 import {
-  Point2Input,
-  type Point2Value,
-  type PointInputChangeOptions,
-} from "@/components/ui/composables/point-input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { Slider } from "@/components/ui/primitives/slider";
+  NumberField,
+  SliderField,
+  type HistoryOptions,
+} from "@/components/sidebar/fields";
+import { Section, SectionStack } from "@/components/sidebar/section-stack";
 import { Widget } from "./Widget";
 import { IMAGE_PLACEMENT_ELEVATION_LIMIT } from "@/runtime/image-placement-transform";
-import { positionFromSun, radiusScaleFromSun, sunFromPosition } from "@/runtime/sun-transform";
+import {
+  positionFromSun,
+  radiusScaleFromSun,
+  sunFromPosition,
+} from "@/runtime/sun-transform";
 import {
   getEffectLayerAddon,
   type EffectLayer,
@@ -35,12 +28,12 @@ import {
 import { useWorkspaceStore } from "@/store/app";
 import { useSelectedLayerParams } from "@/store/use-selected-layer";
 
-type HistoryOptions = { history?: "checkpoint" | "skip" };
-
 type SunControl = {
   label: string;
   parameterKey: SunNumericParameterKey;
 };
+
+const SUN_SECTIONS = ["Aureole", "Corona", "Eclipse"];
 
 const SUN_CONTROL_GROUPS: Array<{ controls: SunControl[]; label: string }> = [
   {
@@ -59,41 +52,17 @@ const SUN_CONTROL_GROUPS: Array<{ controls: SunControl[]; label: string }> = [
   },
 ];
 
-function formatPositionValue(value: number) {
-  const roundedValue = Number(value.toFixed(1));
-
-  return Number.isInteger(roundedValue) ? roundedValue.toFixed(0) : `${roundedValue}`;
-}
-
-function formatUnitValue(value: number) {
-  const roundedValue = Number(value.toFixed(2));
-
-  return Number.isInteger(roundedValue) ? roundedValue.toFixed(0) : `${roundedValue}`;
-}
-
-function mergeChangedPointValue(
-  currentValue: Point2Value,
-  nextValue: Point2Value,
-  options?: PointInputChangeOptions,
-): Point2Value {
-  const changedAxes = options?.changedAxes?.length
-    ? new Set(options.changedAxes)
-    : new Set(["x", "y"]);
-
-  return {
-    x: changedAxes.has("x") ? nextValue.x : currentValue.x,
-    y: changedAxes.has("y") ? nextValue.y : currentValue.y,
-  };
-}
-
 /**
  * A layer qualifies as an eclipse occluder when its addon exposes a
  * light-source descriptor with a real disc (angularRadius > 0) — the
  * occlusion model is meaningless for point sources. Registry-driven: any
  * future disc-bearing layer becomes an occluder for free.
  */
-function occluderSourceForLayer(layer: EffectLayer): EffectLayerLightSource | null {
-  const source = getEffectLayerAddon(layer.type).getLightSource?.(layer) ?? null;
+function occluderSourceForLayer(
+  layer: EffectLayer,
+): EffectLayerLightSource | null {
+  const source =
+    getEffectLayerAddon(layer.type).getLightSource?.(layer) ?? null;
 
   return source && source.angularRadius > 0 ? source : null;
 }
@@ -116,60 +85,38 @@ function SunSlider({
   value: number;
 }) {
   const limits = SUN_PARAMETER_LIMITS[parameterKey];
-  const isAdjustingRef = useRef(false);
-
-  const beginAdjustment = () => {
-    if (isAdjustingRef.current) {
-      return;
-    }
-
-    isAdjustingRef.current = true;
-    onInteractionStart();
-  };
-
-  const endAdjustment = () => {
-    if (!isAdjustingRef.current) {
-      return;
-    }
-
-    isAdjustingRef.current = false;
-    onInteractionEnd();
-  };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground/70">{label}</span>
-        <span className="font-mono text-xs text-muted-foreground">{formatUnitValue(value)}</span>
-      </div>
-      <Slider
-        aria-label={`Sun ${label.toLowerCase()}`}
-        max={limits.max}
-        min={limits.min}
-        onBlur={endAdjustment}
-        onKeyDown={beginAdjustment}
-        onPointerCancel={endAdjustment}
-        onPointerDown={beginAdjustment}
-        onValueChange={(nextValue) =>
-          onValueChange(parameterKey, nextValue[0] ?? value, {
-            history: isAdjustingRef.current ? "skip" : "checkpoint",
-          })
-        }
-        onValueCommit={endAdjustment}
-        step={limits.step}
-        value={[value]}
-      />
-    </div>
+    <SliderField
+      format={{ maximumFractionDigits: 2 }}
+      label={label}
+      max={limits.max}
+      min={limits.min}
+      onInteractionEnd={onInteractionEnd}
+      onInteractionStart={onInteractionStart}
+      onValueChange={(nextValue, options) =>
+        onValueChange(parameterKey, nextValue, options)
+      }
+      step={limits.step}
+      value={value}
+    />
   );
 }
 
 export function SunWidget() {
-  const beginHistoryTransaction = useWorkspaceStore((state) => state.beginHistoryTransaction);
-  const commitHistoryTransaction = useWorkspaceStore((state) => state.commitHistoryTransaction);
+  const beginHistoryTransaction = useWorkspaceStore(
+    (state) => state.beginHistoryTransaction,
+  );
+  const commitHistoryTransaction = useWorkspaceStore(
+    (state) => state.commitHistoryTransaction,
+  );
   const effectLayers = useWorkspaceStore((state) => state.effectLayers);
   const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
-  const updateSelectedLayerParams = useWorkspaceStore((state) => state.updateSelectedLayerParams);
-  const sun = useSelectedLayerParams<SunState>("sun") ?? createDefaultSunState();
+  const updateSelectedLayerParams = useWorkspaceStore(
+    (state) => state.updateSelectedLayerParams,
+  );
+  const sun =
+    useSelectedLayerParams<SunState>("sun") ?? createDefaultSunState();
 
   const getLatestSun = (): SunState | null => {
     const state = useWorkspaceStore.getState();
@@ -186,7 +133,8 @@ export function SunWidget() {
     options?: HistoryOptions,
   ) =>
     updateSelectedLayerParams(
-      (params) => sunOps.setSunNumericParameter(params as SunState, parameter, value),
+      (params) =>
+        sunOps.setSunNumericParameter(params as SunState, parameter, value),
       options,
     );
   const setSunPosition = (centerDirection: [number, number, number]) =>
@@ -199,7 +147,11 @@ export function SunWidget() {
     );
   const rerollCorona = () =>
     updateSelectedLayerParams((params) =>
-      sunOps.setSunCorona(params as SunState, Math.random() * 100, Math.random() * Math.PI),
+      sunOps.setSunCorona(
+        params as SunState,
+        Math.random() * 100,
+        Math.random() * Math.PI,
+      ),
     );
   const setSunOccluderReference = (occluderLayerId: string | null) =>
     updateSelectedLayerParams((params) =>
@@ -212,57 +164,53 @@ export function SunWidget() {
       Boolean(getEffectLayerAddon(layer.type).getLightSource),
   );
 
-  const updatePosition = (position: Point2Value, options?: PointInputChangeOptions) => {
+  const updatePosition = (axis: "x" | "y", value: number) => {
     const latestSun = getLatestSun();
 
     if (!latestSun) {
       return;
     }
 
-    const currentPosition = positionFromSun(latestSun);
-    const nextPosition = mergeChangedPointValue(currentPosition, position, options);
+    const nextPosition = { ...positionFromSun(latestSun), [axis]: value };
 
     setSunPosition(sunFromPosition(latestSun, nextPosition).centerDirection);
   };
+  const position = positionFromSun(sun);
 
   return (
-    <Widget title="Sun" contentClassName="space-y-5">
-      <div className="widget-point-groups">
-        <Point2Input
-          fields={{
-            x: { label: "X", min: -180, max: 180, step: 1 },
-            y: {
-              label: "Y",
-              min: -IMAGE_PLACEMENT_ELEVATION_LIMIT,
-              max: IMAGE_PLACEMENT_ELEVATION_LIMIT,
-              step: 1,
-            },
-          }}
-          formatValue={formatPositionValue}
-          label="Position"
-          layout="vertical"
-          onBlur={commitHistoryTransaction}
-          onFocus={beginHistoryTransaction}
-          onInteractionEnd={commitHistoryTransaction}
-          onInteractionStart={beginHistoryTransaction}
-          onValueChange={updatePosition}
-          value={positionFromSun(sun)}
-        />
-        <NumericDragField
-          ariaLabel="Sun radius"
-          fieldLabel="R"
-          formatValue={formatUnitValue}
-          label="Radius"
-          min={0.01}
-          onBlur={commitHistoryTransaction}
-          onFocus={beginHistoryTransaction}
-          onInteractionEnd={commitHistoryTransaction}
-          onInteractionStart={beginHistoryTransaction}
-          onValueChange={setSunRadiusScale}
-          step={0.1}
-          value={radiusScaleFromSun(sun)}
-        />
-      </div>
+    <Widget title="Sun" value="sun">
+      <NumberField
+        label="Position X"
+        max={180}
+        min={-180}
+        onInteractionEnd={commitHistoryTransaction}
+        onInteractionStart={beginHistoryTransaction}
+        onValueChange={(value) => updatePosition("x", value)}
+        precision={1}
+        step={1}
+        value={position.x}
+      />
+      <NumberField
+        label="Position Y"
+        max={IMAGE_PLACEMENT_ELEVATION_LIMIT}
+        min={-IMAGE_PLACEMENT_ELEVATION_LIMIT}
+        onInteractionEnd={commitHistoryTransaction}
+        onInteractionStart={beginHistoryTransaction}
+        onValueChange={(value) => updatePosition("y", value)}
+        precision={1}
+        step={1}
+        value={position.y}
+      />
+      <NumberField
+        label="Radius"
+        min={0.01}
+        onInteractionEnd={commitHistoryTransaction}
+        onInteractionStart={beginHistoryTransaction}
+        onValueChange={setSunRadiusScale}
+        precision={2}
+        step={0.1}
+        value={radiusScaleFromSun(sun)}
+      />
 
       <SunSlider
         label="Exposure"
@@ -273,15 +221,9 @@ export function SunWidget() {
         value={sun.exposure}
       />
 
-      <div className="grid gap-1">
+      <SectionStack values={SUN_SECTIONS}>
         {SUN_CONTROL_GROUPS.map((group) => (
-          <FieldGroup
-            collapsible
-            contentClassName="grid gap-2"
-            indent
-            key={group.label}
-            label={group.label}
-          >
+          <Section key={group.label} title={group.label} value={group.label}>
             {group.controls.map((control) => (
               <SunSlider
                 key={control.parameterKey}
@@ -298,38 +240,32 @@ export function SunWidget() {
                 New corona
               </Button>
             ) : null}
-          </FieldGroup>
+          </Section>
         ))}
-        <FieldGroup collapsible contentClassName="grid gap-2" indent label="Eclipse">
-          <div className="grid gap-1">
-            <span className="text-xs text-muted-foreground">Occluder</span>
-            <Select
-              onValueChange={(value) =>
-                setSunOccluderReference(value === "none" ? null : value)
-              }
-              value={sun.occluderLayerId ?? "none"}
-            >
-              <SelectTrigger aria-label="Eclipse occluder" className="w-full" size="xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="none">None</SelectItem>
-                  {occluderCandidates.map((layer) => (
-                    <SelectItem
-                      disabled={!occluderSourceForLayer(layer)}
-                      key={layer.id}
-                      value={layer.id}
-                    >
-                      {layer.name} ({layer.type})
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-        </FieldGroup>
-      </div>
+        <Section title="Eclipse" value="Eclipse">
+          <Select
+            label="Occluder"
+            onValueChange={(event) => {
+              const value = String(event.detail.value);
+
+              setSunOccluderReference(value === "none" ? null : value);
+            }}
+            value={sun.occluderLayerId ?? "none"}
+            variant="inline"
+          >
+            <option value="none">None</option>
+            {occluderCandidates.map((layer) => (
+              <option
+                disabled={!occluderSourceForLayer(layer)}
+                key={layer.id}
+                value={layer.id}
+              >
+                {layer.name} ({layer.type})
+              </option>
+            ))}
+          </Select>
+        </Section>
+      </SectionStack>
     </Widget>
   );
 }

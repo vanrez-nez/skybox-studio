@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { X } from "lucide-react";
 
 import { GithubMark } from "@/components/app/GithubMark";
-import { Button } from "@/components/ui/primitives/button";
-import { Checkbox } from "@/components/ui/primitives/checkbox";
+import { Button, Checkbox, List, ListItem, Time } from "@tweakpad/ui/react";
 import { APP_NAME, REPO_URL } from "@/lib/constants";
-import { formatCompactRelativeTime } from "@/lib/datetime";
 import { getLoadProgress, subscribeLoadProgress } from "@/lib/load-progress";
 import { splashHidden, setSplashHidden } from "@/lib/splash-prefs";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/store/app";
 import { newDocument, openDocument } from "@/store/document-actions";
-import { listDocuments, useDocumentLibraryStore } from "@/store/document-library";
+import {
+  listDocuments,
+  useDocumentLibraryStore,
+} from "@/store/document-library";
 
 const RECENT_COUNT = 5;
 const MIN_VISIBLE_MS = 1000; // Floor: never reveal the panel sooner than this, even if boot is instant.
@@ -35,7 +43,10 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
   const [closing, setClosing] = useState(false);
 
   const documents = useDocumentLibraryStore((state) => state.documents);
-  const recent = useMemo(() => listDocuments(documents).slice(0, RECENT_COUNT), [documents]);
+  const recent = useMemo(
+    () => listDocuments(documents).slice(0, RECENT_COUNT),
+    [documents],
+  );
   const [dontShow, setDontShow] = useState(splashHidden);
 
   const shouldExpand = (ready || safety) && minElapsed;
@@ -47,7 +58,9 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
     if (!shouldExpand || expanded) return;
     // requestIdleCallback isn't universal (Safari <16.4, some webviews) — fall back to a short timer.
     if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(() => setExpanded(true), { timeout: 800 });
+      const id = window.requestIdleCallback(() => setExpanded(true), {
+        timeout: 800,
+      });
       return () => window.cancelIdleCallback(id);
     }
     const id = window.setTimeout(() => setExpanded(true), 200);
@@ -88,15 +101,31 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <div
-      className={cn("splash", expanded && "splash--expanded", closing && "splash--closing")}
+      className={cn(
+        "splash",
+        expanded && "splash--expanded",
+        closing && "splash--closing",
+      )}
       onClick={close}
     >
       <div className="splash__dialog">
-        <div className="splash__image" style={{ backgroundImage: `url('${imgUrl}')` }} />
-        <div className="splash__panel" onClick={(event) => event.stopPropagation()}>
-          <button className="splash__close" type="button" aria-label="Close" onClick={close}>
-            <X className="size-4" />
-          </button>
+        <div
+          className="splash__image"
+          style={{ backgroundImage: `url('${imgUrl}')` }}
+        />
+        <div
+          className="splash__panel"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Button
+            className="splash__close"
+            size="icon-sm"
+            variant="ghost"
+            onClick={close}
+          >
+            <X aria-hidden slot="icon-start" />
+            Close
+          </Button>
 
           <div className="splash__brand">
             {APP_NAME}
@@ -113,16 +142,22 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
             >
               New sky
             </Button>
-            <Button asChild variant="ghost">
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                Help
-              </a>
+            <Button
+              href={REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+              variant="ghost"
+            >
+              Help
             </Button>
-            <Button asChild variant="ghost">
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                <GithubMark className="size-4" />
-                GitHub Repository
-              </a>
+            <Button
+              href={REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+              variant="ghost"
+            >
+              <GithubMark className="" slot="icon-start" />
+              GitHub Repository
             </Button>
           </div>
 
@@ -131,32 +166,44 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
             {recent.length === 0 ? (
               <div className="splash__recent-empty">No recent files yet</div>
             ) : (
-              recent.map((entry) => (
-                <button
-                  key={entry.id}
-                  className="splash__recent-item"
-                  type="button"
-                  onClick={() => {
-                    openDocument(entry.id);
-                    close();
-                  }}
-                >
-                  <span className="splash__recent-name">{truncateTitle(entry.title)}</span>
-                  <span className="splash__recent-time">
-                    {formatCompactRelativeTime(entry.updatedAt)}
-                  </span>
-                </button>
-              ))
+              <List aria-label="Recent files">
+                {recent.map((entry) => (
+                  <ListItem key={entry.id} size="sm">
+                    {truncateTitle(entry.title)}
+                    <Time
+                      datetime={entry.updatedAt}
+                      mode="relative"
+                      numeric="always"
+                      relativeStyle="narrow"
+                      slot="description"
+                      tooltip={false}
+                    />
+                    <Button
+                      onClick={() => {
+                        openDocument(entry.id);
+                        close();
+                      }}
+                      size="sm"
+                      slot="actions"
+                      variant="ghost"
+                    >
+                      Open
+                    </Button>
+                  </ListItem>
+                ))}
+              </List>
             )}
           </div>
 
-          <label className="splash__dontshow">
-            <Checkbox
-              checked={dontShow}
-              onCheckedChange={(checked) => handleDontShow(checked === true)}
-            />
+          <Checkbox
+            checked={dontShow}
+            className="splash__dontshow"
+            onCheckedChange={(event) =>
+              handleDontShow(event.detail.value === true)
+            }
+          >
             Do not show this screen again
-          </label>
+          </Checkbox>
         </div>
         <div
           className={cn(
@@ -166,7 +213,11 @@ export function SplashScreen({ onDismiss }: { onDismiss: () => void }) {
         >
           <div
             className="splash__bar-fill"
-            style={progress.mode === "determinate" ? { width: `${progress.value}%` } : undefined}
+            style={
+              progress.mode === "determinate"
+                ? { width: `${progress.value}%` }
+                : undefined
+            }
           />
         </div>
       </div>

@@ -1,23 +1,14 @@
-import type { ReactNode } from "react";
 import * as THREE from "three";
 
-import { FloatingColorPicker } from "@/components/ui/composables/FloatingColorPicker";
+import { Field, Select, Tabs } from "@tweakpad/ui/react";
+
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { Slider } from "@/components/ui/primitives/slider";
-import { Switch } from "@/components/ui/primitives/switch";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/primitives/tabs";
+  ColorField,
+  SliderField,
+  ToggleField,
+  type HistoryOptions,
+} from "@/components/sidebar/fields";
+import { TabPanel } from "@/components/common/tab-panel";
 import * as cloudsOps from "@/effects/layers/clouds/operations";
 import {
   CLOUDS_FIELD_LIMITS,
@@ -44,7 +35,6 @@ import { useWorkspaceStore } from "@/store/app";
 import { useSelectedLayerParams } from "@/store/use-selected-layer";
 import { Widget } from "./Widget";
 
-type HistoryOptions = { history?: "checkpoint" | "skip" };
 type LightName = "moon" | "sun";
 type CloudLayerName = "cloudHigh" | "cloudLow";
 type CloudsPresetId = "custom" | "day" | "full-moon";
@@ -74,13 +64,6 @@ function getMatchingCloudsPresetId(clouds: CloudsState): CloudsPresetId {
   );
 }
 
-function formatNumber(value: number, step: number) {
-  if (step < 0.0001) return value.toFixed(5);
-  if (step < 0.001) return value.toFixed(4);
-  if (step < 0.01) return value.toFixed(3);
-  return value.toFixed(step >= 1 ? 0 : 2);
-}
-
 function NumericSlider({
   disabled = false,
   label,
@@ -106,29 +89,17 @@ function NumericSlider({
   );
 
   return (
-    <div className="grid gap-1">
-      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{label}</span>
-        <span className="font-mono text-foreground">
-          {formatNumber(value, step)}
-        </span>
-      </div>
-      <Slider
-        aria-label={label}
-        disabled={disabled}
-        max={max}
-        min={min}
-        onPointerCancel={() => commitHistoryTransaction()}
-        onPointerDown={() => beginHistoryTransaction()}
-        onValueChange={(next) => onChange(next[0] ?? value, { history: "skip" })}
-        onValueCommit={(next) => {
-          onChange(next[0] ?? value, { history: "skip" });
-          commitHistoryTransaction();
-        }}
-        step={step}
-        value={[value]}
-      />
-    </div>
+    <SliderField
+      disabled={disabled}
+      label={label}
+      max={max}
+      min={min}
+      onInteractionEnd={() => commitHistoryTransaction()}
+      onInteractionStart={() => beginHistoryTransaction()}
+      onValueChange={onChange}
+      step={step}
+      value={value}
+    />
   );
 }
 
@@ -144,16 +115,13 @@ function SwitchRow({
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-xs">
-      <span>{label}</span>
-      <Switch
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onCheckedChange}
-        size="sm"
-      />
-    </div>
+    <ToggleField
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={onCheckedChange}
+    >
+      {label}
+    </ToggleField>
   );
 }
 
@@ -162,7 +130,9 @@ function directionToAngles(direction: VectorTuple) {
   const x = direction[0] / length;
   const y = direction[1] / length;
   const z = direction[2] / length;
-  const elevation = THREE.MathUtils.radToDeg(Math.asin(Math.max(-1, Math.min(1, y))));
+  const elevation = THREE.MathUtils.radToDeg(
+    Math.asin(Math.max(-1, Math.min(1, y))),
+  );
   const rawAzimuth = THREE.MathUtils.radToDeg(Math.atan2(x, z));
   const azimuth = ((rawAzimuth % 360) + 360) % 360;
   return { azimuth, elevation };
@@ -183,12 +153,10 @@ function directionFromAngles(elevation: number, azimuth: number): VectorTuple {
  * Light-source info via the addon capability — the widget has no per-type
  * knowledge; any layer whose addon implements getLightSource is linkable.
  */
-function lightSourceForLayer(layer: EffectLayer): EffectLayerLightSource | null {
+function lightSourceForLayer(
+  layer: EffectLayer,
+): EffectLayerLightSource | null {
   return getEffectLayerAddon(layer.type).getLightSource?.(layer) ?? null;
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return <h3 className="text-xs font-medium text-foreground">{children}</h3>;
 }
 
 export function CloudsWidget() {
@@ -230,7 +198,9 @@ export function CloudsWidget() {
     return target ? lightSourceForLayer(target) : null;
   };
 
-  const effectiveLightDirection = (light: SkyboxCloudLightParams): VectorTuple => {
+  const effectiveLightDirection = (
+    light: SkyboxCloudLightParams,
+  ): VectorTuple => {
     return linkedLightSource(light)?.direction ?? light.direction;
   };
 
@@ -240,7 +210,9 @@ export function CloudsWidget() {
     value: number,
     options?: HistoryOptions,
   ) => {
-    const angles = directionToAngles(effectiveLightDirection(clouds[lightName]));
+    const angles = directionToAngles(
+      effectiveLightDirection(clouds[lightName]),
+    );
     update(
       (params) =>
         cloudsOps.setLightDirection(
@@ -263,12 +235,12 @@ export function CloudsWidget() {
     const linked = Boolean(light.directionLayerId);
 
     return (
-      <div className="grid gap-3">
-        <SectionTitle>{label}</SectionTitle>
-        <div className="grid gap-1">
-          <span className="text-xs text-muted-foreground">Direction reference</span>
+      <Field legend={label} legendScale="field">
+        <div className="grid gap-2" slot="group">
           <Select
-            onValueChange={(value) => {
+            label="Direction reference"
+            onValueChange={(event) => {
+              const value = String(event.detail.value);
               const target = references.find((layer) => layer.id === value);
               update((params) =>
                 cloudsOps.setLightReference(
@@ -295,72 +267,65 @@ export function CloudsWidget() {
               );
             }}
             value={light.directionLayerId ?? "manual"}
+            variant="inline"
           >
-            <SelectTrigger aria-label={`${label} direction reference`} className="w-full" size="xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="manual">Manual</SelectItem>
-                {references.map((layer) => (
-                  <SelectItem
-                    disabled={!lightSourceForLayer(layer)}
-                    key={layer.id}
-                    value={layer.id}
-                  >
-                    {layer.name} ({layer.type})
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
+            <option value="manual">Manual</option>
+            {references.map((layer) => (
+              <option
+                disabled={!lightSourceForLayer(layer)}
+                key={layer.id}
+                value={layer.id}
+              >
+                {layer.name} ({layer.type})
+              </option>
+            ))}
           </Select>
-        </div>
-        <NumericSlider
-          disabled={linked}
-          label="Elevation"
-          max={90}
-          min={-20}
-          onChange={(value, options) =>
-            setLightAngle(lightName, "elevation", value, options)
-          }
-          step={0.1}
-          value={angles.elevation}
-        />
-        <NumericSlider
-          disabled={linked}
-          label="Azimuth"
-          max={360}
-          min={0}
-          onChange={(value, options) =>
-            setLightAngle(lightName, "azimuth", value, options)
-          }
-          step={0.1}
-          value={angles.azimuth}
-        />
-        <NumericSlider
-          label="Intensity"
-          max={100}
-          min={0}
-          onChange={(value, options) =>
-            update(
-              (params) => cloudsOps.setLightIntensity(params, lightName, value),
-              options,
-            )
-          }
-          step={0.05}
-          value={light.intensity}
-        />
-        {source && source.intensityScale !== 1 ? (
-          <div className="flex items-center justify-end gap-1 font-mono text-[10px] text-muted-foreground">
-            <span>× {source.intensityScale.toFixed(2)} =</span>
-            <span className="text-foreground">
-              {(light.intensity * source.intensityScale).toFixed(2)}
-            </span>
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>Tint</span>
-          <FloatingColorPicker
+          <NumericSlider
+            disabled={linked}
+            label="Elevation"
+            max={90}
+            min={-20}
+            onChange={(value, options) =>
+              setLightAngle(lightName, "elevation", value, options)
+            }
+            step={0.1}
+            value={angles.elevation}
+          />
+          <NumericSlider
+            disabled={linked}
+            label="Azimuth"
+            max={360}
+            min={0}
+            onChange={(value, options) =>
+              setLightAngle(lightName, "azimuth", value, options)
+            }
+            step={0.1}
+            value={angles.azimuth}
+          />
+          <NumericSlider
+            label="Intensity"
+            max={100}
+            min={0}
+            onChange={(value, options) =>
+              update(
+                (params) =>
+                  cloudsOps.setLightIntensity(params, lightName, value),
+                options,
+              )
+            }
+            step={0.05}
+            value={light.intensity}
+          />
+          {source && source.intensityScale !== 1 ? (
+            <div className="flex items-center justify-end gap-1 font-mono text-xs text-muted-foreground">
+              <span>× {source.intensityScale.toFixed(2)} =</span>
+              <span className="text-foreground">
+                {(light.intensity * source.intensityScale).toFixed(2)}
+              </span>
+            </div>
+          ) : null}
+          <ColorField
+            label="Tint"
             onChange={(color) =>
               update(
                 (params) => cloudsOps.setLightTint(params, lightName, color),
@@ -371,16 +336,18 @@ export function CloudsWidget() {
             onChangeStart={beginHistoryTransaction}
             value={light.tint}
           />
+          <SwitchRow
+            checked={source?.rendersOwnDisc ? false : light.disc}
+            disabled={Boolean(source?.rendersOwnDisc)}
+            label="Disc"
+            onCheckedChange={(checked) =>
+              update((params) =>
+                cloudsOps.setLightDisc(params, lightName, checked),
+              )
+            }
+          />
         </div>
-        <SwitchRow
-          checked={source?.rendersOwnDisc ? false : light.disc}
-          disabled={Boolean(source?.rendersOwnDisc)}
-          label="Disc"
-          onCheckedChange={(checked) =>
-            update((params) => cloudsOps.setLightDisc(params, lightName, checked))
-          }
-        />
-      </div>
+      </Field>
     );
   };
 
@@ -399,38 +366,39 @@ export function CloudsWidget() {
     ];
 
     return (
-      <div className="grid gap-3">
-        <SectionTitle>{label}</SectionTitle>
-        <SwitchRow
-          checked={layer.enabled}
-          label="Enabled"
-          onCheckedChange={(checked) =>
-            update((params) =>
-              cloudsOps.setCloudLayerEnabled(params, layerName, checked),
-            )
-          }
-        />
-        {controls.map(({ key, label: controlLabel }) => (
-          <NumericSlider
-            key={key}
-            label={controlLabel}
-            onChange={(value, options) =>
-              update(
-                (params) =>
-                  cloudsOps.setCloudLayerParameter(
-                    params,
-                    layerName,
-                    key,
-                    value,
-                  ),
-                options,
+      <Field legend={label} legendScale="field">
+        <div className="grid gap-2" slot="group">
+          <SwitchRow
+            checked={layer.enabled}
+            label="Enabled"
+            onCheckedChange={(checked) =>
+              update((params) =>
+                cloudsOps.setCloudLayerEnabled(params, layerName, checked),
               )
             }
-            value={layer[key]}
-            {...CLOUDS_LAYER_LIMITS[key]}
           />
-        ))}
-      </div>
+          {controls.map(({ key, label: controlLabel }) => (
+            <NumericSlider
+              key={key}
+              label={controlLabel}
+              onChange={(value, options) =>
+                update(
+                  (params) =>
+                    cloudsOps.setCloudLayerParameter(
+                      params,
+                      layerName,
+                      key,
+                      value,
+                    ),
+                  options,
+                )
+              }
+              value={layer[key]}
+              {...CLOUDS_LAYER_LIMITS[key]}
+            />
+          ))}
+        </div>
+      </Field>
     );
   };
 
@@ -460,94 +428,64 @@ export function CloudsWidget() {
   ];
 
   return (
-    <Widget title="Clouds" contentClassName="grid min-h-0 gap-3 overflow-y-auto p-3">
-      <div className="widget-inline-fields">
-        <div className="widget-field widget-field-mode">
-          <span className="text-xs">Preset</span>
-          <Select
-            onValueChange={(value) => {
-              if (value === "custom") {
-                return;
-              }
+    <Widget title="Clouds" value="clouds">
+      <Select
+        label="Preset"
+        onValueChange={(event) => {
+          const value = String(event.detail.value);
 
-              const preset = CLOUDS_PRESETS.find((entry) => entry.id === value);
+          if (value === "custom") {
+            return;
+          }
 
-              if (preset) {
-                update((params) => cloudsOps.applyPreset(params, preset.params));
-              }
-            }}
-            value={getMatchingCloudsPresetId(clouds)}
-          >
-            <SelectTrigger
-              aria-label="Clouds preset"
-              className="min-w-0 flex-1 bg-background text-xs"
-              size="xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {CLOUDS_PRESETS.map((preset) => (
-                  <SelectItem className="text-xs" key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </SelectItem>
-                ))}
-                <SelectItem className="text-xs" value="custom">
-                  Custom
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+          const preset = CLOUDS_PRESETS.find((entry) => entry.id === value);
 
-        <div className="widget-field widget-field-mode">
-          <span className="text-xs">Motion</span>
-          <Select
-            onValueChange={(value) =>
-              update((params) =>
-                cloudsOps.setMotionMode(params, value as CloudsState["motionMode"]),
-              )
-            }
-            value={clouds.motionMode}
-          >
-            <SelectTrigger
-              aria-label="Cloud motion"
-              className="min-w-0 flex-1 bg-background text-xs"
-              size="xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem className="text-xs" value="static">
-                  Static
-                </SelectItem>
-                <SelectItem className="text-xs" value="dynamic">
-                  Dynamic
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+          if (preset) {
+            update((params) => cloudsOps.applyPreset(params, preset.params));
+          }
+        }}
+        value={getMatchingCloudsPresetId(clouds)}
+        variant="inline"
+      >
+        {CLOUDS_PRESETS.map((preset) => (
+          <option key={preset.id} value={preset.id}>
+            {preset.label}
+          </option>
+        ))}
+        <option value="custom">Custom</option>
+      </Select>
+      <Select
+        label="Motion"
+        onValueChange={(event) =>
+          update((params) =>
+            cloudsOps.setMotionMode(
+              params,
+              event.detail.value as CloudsState["motionMode"],
+            ),
+          )
+        }
+        value={clouds.motionMode}
+        variant="inline"
+      >
+        <option value="static">Static</option>
+        <option value="dynamic">Dynamic</option>
+      </Select>
 
-      <Tabs defaultValue="atmosphere">
-        <TabsList className="w-full">
-          <TabsTrigger className="flex-1" value="atmosphere">
-            Air
-          </TabsTrigger>
-          <TabsTrigger className="flex-1" value="lights">
-            Lights
-          </TabsTrigger>
-          <TabsTrigger className="flex-1" value="clouds">
-            Clouds
-          </TabsTrigger>
-          <TabsTrigger className="flex-1" value="field">
-            Field
-          </TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="atmosphere" label="Clouds sections">
+        <button slot="tab" value="atmosphere">
+          Air
+        </button>
+        <button slot="tab" value="lights">
+          Lights
+        </button>
+        <button slot="tab" value="clouds">
+          Clouds
+        </button>
+        <button slot="tab" value="field">
+          Field
+        </button>
 
-        <TabsContent className="grid gap-3" value="atmosphere">
+        <TabPanel className="grid gap-2" value="atmosphere">
           {atmosphereControls.map(({ key, label }) => (
             <NumericSlider
               key={key}
@@ -562,19 +500,19 @@ export function CloudsWidget() {
               {...CLOUDS_ROOT_LIMITS[key]}
             />
           ))}
-        </TabsContent>
+        </TabPanel>
 
-        <TabsContent className="grid gap-5" value="lights">
+        <TabPanel className="grid gap-4" value="lights">
           {renderLight("sun", "Sun")}
           {renderLight("moon", "Moon")}
-        </TabsContent>
+        </TabPanel>
 
-        <TabsContent className="grid gap-5" value="clouds">
+        <TabPanel className="grid gap-4" value="clouds">
           {renderCloudLayer("cloudLow", "Low layer")}
           {renderCloudLayer("cloudHigh", "High layer")}
-        </TabsContent>
+        </TabPanel>
 
-        <TabsContent className="grid gap-3" value="field">
+        <TabPanel className="grid gap-2" value="field">
           {fieldControls.map(({ key, label }) => (
             <NumericSlider
               key={key}
@@ -596,7 +534,7 @@ export function CloudsWidget() {
               update((params) => cloudsOps.setDebugLayers(params, checked))
             }
           />
-        </TabsContent>
+        </TabPanel>
       </Tabs>
     </Widget>
   );

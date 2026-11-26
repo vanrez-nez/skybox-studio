@@ -1,30 +1,28 @@
 import type { ReactNode } from "react";
-
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-} from "@/components/ui/primitives/resizable";
+} from "@tweakpad/ui/react";
+
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
 type WorkspaceSplitLayoutProps = {
   children: ReactNode;
 };
 
+// String sizes are percentages of the group; each panel host scrolls its own overflow.
 export function WorkspaceSplitLayout({ children }: WorkspaceSplitLayoutProps) {
   return (
-    <ResizablePanelGroup orientation="horizontal" className="min-h-0">
-      <ResizablePanel
-        className="h-full min-w-0 overflow-hidden"
-        defaultSize="80%"
-        id="workspace-content"
-        minSize="40%"
-      >
+    <ResizablePanelGroup
+      className="h-full min-h-0 w-full min-w-0"
+      orientation="horizontal"
+    >
+      <ResizablePanel defaultSize="80%" id="workspace-content" minSize="40%">
         {children}
       </ResizablePanel>
       <ResizableHandle withHandle />
       <ResizablePanel
-        className="h-full overflow-hidden"
         defaultSize="20%"
         id="workspace-sidebar"
         maxSize="35%"

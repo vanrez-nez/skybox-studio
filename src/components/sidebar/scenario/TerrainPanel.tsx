@@ -1,23 +1,30 @@
-import { FieldGroup } from "@/components/ui/primitives/field-group";
-import { resolveTerrainParams, type TerrainParams } from "@/scenarios/terrain/params";
+import { Section, SectionStack } from "@/components/sidebar/section-stack";
+import {
+  resolveTerrainParams,
+  type TerrainParams,
+} from "@/scenarios/terrain/params";
 import { TERRAIN_SCENARIO_ID } from "@/scenarios/terrain";
 import { useWorkspaceStore } from "@/store/app";
 import { SliderRow } from "./fields";
 
-const units = (value: number) => `${Math.round(value)}`;
+const units: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+
+const TERRAIN_SECTIONS = ["terrain", "erosion"];
 
 export function TerrainPanel() {
-  const stored = useWorkspaceStore((state) => state.scenarioParams[TERRAIN_SCENARIO_ID]) as
-    | Partial<TerrainParams>
-    | undefined;
+  const stored = useWorkspaceStore(
+    (state) => state.scenarioParams[TERRAIN_SCENARIO_ID],
+  ) as Partial<TerrainParams> | undefined;
   const params = resolveTerrainParams(stored);
-  const updateScenarioParams = useWorkspaceStore((state) => state.updateScenarioParams);
+  const updateScenarioParams = useWorkspaceStore(
+    (state) => state.updateScenarioParams,
+  );
   const set = (patch: Partial<TerrainParams>) =>
     updateScenarioParams(TERRAIN_SCENARIO_ID, patch as Record<string, unknown>);
 
   return (
-    <div className="grid gap-3">
-      <FieldGroup collapsible contentClassName="grid gap-3" label="Terrain">
+    <SectionStack values={TERRAIN_SECTIONS}>
+      <Section title="Terrain" value="terrain">
         <SliderRow
           format={units}
           label="Seed"
@@ -78,9 +85,9 @@ export function TerrainPanel() {
           step={0.01}
           value={params.roughness}
         />
-      </FieldGroup>
+      </Section>
 
-      <FieldGroup collapsible contentClassName="grid gap-3" label="Erosion">
+      <Section title="Erosion" value="erosion">
         <SliderRow
           label="Scale"
           max={0.3}
@@ -138,7 +145,7 @@ export function TerrainPanel() {
           step={0.01}
           value={params.creaseRounding}
         />
-      </FieldGroup>
-    </div>
+      </Section>
+    </SectionStack>
   );
 }

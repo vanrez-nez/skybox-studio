@@ -1,16 +1,14 @@
-import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from "react";
-import { Dices, RotateCcw, Trash2 } from "lucide-react";
-
-import { FloatingColorPicker } from "@/components/ui/composables/FloatingColorPicker";
-import { Button } from "@/components/ui/primitives/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { Slider } from "@/components/ui/primitives/slider";
+  type MouseEvent,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Dices, RotateCcw, Trash2 } from "lucide-react";
+import { Button, Select } from "@tweakpad/ui/react";
+
+import { ColorField, SliderField } from "@/components/sidebar/fields";
 import { cn } from "@/lib/utils";
 import type {
   FieldGradientAnchor,
@@ -24,17 +22,6 @@ type Rgb = [number, number, number];
 type PreparedFieldAnchor = {
   color: Rgb;
   direction: Rgb;
-};
-
-type FieldSliderProps = {
-  label: string;
-  max: number;
-  min: number;
-  onChange: (value: number) => void;
-  onChangeEnd?: () => void;
-  onChangeStart?: () => void;
-  step: number;
-  value: number;
 };
 
 export type FieldGradientGroupProps = {
@@ -53,7 +40,7 @@ export type FieldGradientGroupProps = {
   onUpdateAnchor: (
     id: string,
     update: Partial<Omit<FieldGradientAnchor, "id">>,
-    options?: HistoryUpdateOptions
+    options?: HistoryUpdateOptions,
   ) => void;
   showActions?: boolean;
   value: FieldGradientState;
@@ -73,13 +60,9 @@ function parseHexColor(color: string): Rgb {
     return [1, 1, 1];
   }
 
-  return [0, 2, 4].map((offset) =>
-    Number.parseInt(hexColor.slice(offset, offset + 2), 16) / 255
+  return [0, 2, 4].map(
+    (offset) => Number.parseInt(hexColor.slice(offset, offset + 2), 16) / 255,
   ) as Rgb;
-}
-
-function formatFieldValue(value: number) {
-  return value.toFixed(value < 1 ? 2 : 1);
 }
 
 function directionFromPoint(x: number, y: number): Rgb {
@@ -100,7 +83,11 @@ function normalizeDirection(direction: Rgb): Rgb {
   return [direction[0] / length, direction[1] / length, direction[2] / length];
 }
 
-function warpDirection(direction: Rgb, amplitude: number, frequency: number): Rgb {
+function warpDirection(
+  direction: Rgb,
+  amplitude: number,
+  frequency: number,
+): Rgb {
   if (amplitude <= 0) {
     return direction;
   }
@@ -123,12 +110,15 @@ function warpDirection(direction: Rgb, amplitude: number, frequency: number): Rg
 }
 
 function angularDistance(firstDirection: Rgb, secondDirection: Rgb) {
-  return 1 - clamp(
-    firstDirection[0] * secondDirection[0] +
-      firstDirection[1] * secondDirection[1] +
-      firstDirection[2] * secondDirection[2],
-    -1,
-    1
+  return (
+    1 -
+    clamp(
+      firstDirection[0] * secondDirection[0] +
+        firstDirection[1] * secondDirection[1] +
+        firstDirection[2] * secondDirection[2],
+      -1,
+      1,
+    )
   );
 }
 
@@ -136,12 +126,12 @@ function sampleFieldColor(
   fieldGradient: FieldGradientState,
   anchors: PreparedFieldAnchor[],
   x: number,
-  y: number
+  y: number,
 ): Rgb {
   const direction = warpDirection(
     directionFromPoint(x, y),
     fieldGradient.amplitude,
-    fieldGradient.frequency
+    fieldGradient.frequency,
   );
   let red = 0;
   let green = 0;
@@ -153,7 +143,9 @@ function sampleFieldColor(
     const weight =
       fieldGradient.mode === "inverse-distance"
         ? 1 / (distance + 0.0005) ** fieldGradient.power
-        : Math.exp(-(distance * distance) / (2 * (0.46 / fieldGradient.power) ** 2));
+        : Math.exp(
+            -(distance * distance) / (2 * (0.46 / fieldGradient.power) ** 2),
+          );
     const color = anchor.color;
 
     red += color[0] * weight;
@@ -173,7 +165,7 @@ function drawFieldPreview(
   canvas: HTMLCanvasElement,
   fieldGradient: FieldGradientState,
   width: number,
-  height: number
+  height: number,
 ) {
   const context = canvas.getContext("2d");
 
@@ -201,7 +193,7 @@ function drawFieldPreview(
         fieldGradient,
         anchors,
         (x + 0.5) / width,
-        (y + 0.5) / height
+        (y + 0.5) / height,
       );
       const imageIndex = (y * width + x) * 4;
 
@@ -215,40 +207,12 @@ function drawFieldPreview(
   context.putImageData(imageData, 0, 0);
 }
 
-function FieldSlider({
-  label,
-  max,
-  min,
-  onChange,
-  onChangeEnd,
-  onChangeStart,
-  step,
-  value,
-}: FieldSliderProps) {
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs">{label}</span>
-        <span className="font-mono text-xs text-muted-foreground">{formatFieldValue(value)}</span>
-      </div>
-      <Slider
-        aria-label={label}
-        max={max}
-        min={min}
-        onKeyDown={onChangeStart}
-        onPointerDown={onChangeStart}
-        onValueChange={(nextValue) => onChange(nextValue[0] ?? value)}
-        onValueCommit={onChangeEnd}
-        step={step}
-        value={[value]}
-      />
-    </div>
-  );
-}
-
 function getAnchorPositionFromPointer(
-  event: Pick<globalThis.PointerEvent | PointerEvent | MouseEvent, "clientX" | "clientY">,
-  preview: HTMLDivElement
+  event: Pick<
+    globalThis.PointerEvent | PointerEvent | MouseEvent,
+    "clientX" | "clientY"
+  >,
+  preview: HTMLDivElement,
 ) {
   const rect = preview.getBoundingClientRect();
 
@@ -277,15 +241,23 @@ export function FieldGradientGroup({
 }: FieldGradientGroupProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
-  const activeAnchorRef = useRef<{ id: string; pointerId: number } | null>(null);
+  const activeAnchorRef = useRef<{ id: string; pointerId: number } | null>(
+    null,
+  );
   const dragListenersRef = useRef<{
     end: (event: globalThis.PointerEvent) => void;
     move: (event: globalThis.PointerEvent) => void;
   } | null>(null);
   const [previewSize, setPreviewSize] = useState({ height: 0, width: 0 });
-  const selectedAnchor =
-    value.anchors.find((anchor) => anchor.id === value.selectedAnchorId) ??
-    value.anchors[0] ?? { color: "#ffffff", id: "field-fallback", x: 0.5, y: 0.5 };
+  const selectedAnchor = value.anchors.find(
+    (anchor) => anchor.id === value.selectedAnchorId,
+  ) ??
+    value.anchors[0] ?? {
+      color: "#ffffff",
+      id: "field-fallback",
+      x: 0.5,
+      y: 0.5,
+    };
   const canRemoveAnchor = value.anchors.length > 1;
 
   const clearDragListeners = () => {
@@ -303,7 +275,10 @@ export function FieldGradientGroup({
 
   const updateAnchorFromPointer = (
     id: string,
-    event: Pick<globalThis.PointerEvent | PointerEvent | MouseEvent, "clientX" | "clientY">
+    event: Pick<
+      globalThis.PointerEvent | PointerEvent | MouseEvent,
+      "clientX" | "clientY"
+    >,
   ) => {
     const preview = previewRef.current;
 
@@ -322,7 +297,8 @@ export function FieldGradientGroup({
 
     if (
       !preview ||
-      (target instanceof Element && target.closest('button[aria-label^="Field anchor"]'))
+      (target instanceof Element &&
+        target.closest('button[aria-label^="Field anchor"]'))
     ) {
       return;
     }
@@ -335,7 +311,7 @@ export function FieldGradientGroup({
 
   const handleAnchorPointerDown = (
     event: PointerEvent<HTMLButtonElement>,
-    anchor: FieldGradientAnchor
+    anchor: FieldGradientAnchor,
   ) => {
     event.preventDefault();
     clearDragListeners();
@@ -380,14 +356,23 @@ export function FieldGradientGroup({
     }
 
     const resizeObserver = new ResizeObserver(([entry]) => {
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, PREVIEW_PIXEL_RATIO_LIMIT);
-      const nextWidth = Math.max(1, Math.round(entry.contentRect.width * pixelRatio));
-      const nextHeight = Math.max(1, Math.round(entry.contentRect.height * pixelRatio));
+      const pixelRatio = Math.min(
+        window.devicePixelRatio || 1,
+        PREVIEW_PIXEL_RATIO_LIMIT,
+      );
+      const nextWidth = Math.max(
+        1,
+        Math.round(entry.contentRect.width * pixelRatio),
+      );
+      const nextHeight = Math.max(
+        1,
+        Math.round(entry.contentRect.height * pixelRatio),
+      );
 
       setPreviewSize((currentSize) =>
         currentSize.width === nextWidth && currentSize.height === nextHeight
           ? currentSize
-          : { height: nextHeight, width: nextWidth }
+          : { height: nextHeight, width: nextWidth },
       );
     });
 
@@ -412,11 +397,11 @@ export function FieldGradientGroup({
     () => () => {
       clearDragListeners();
     },
-    []
+    [],
   );
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn("grid gap-2", className)}>
       <div
         ref={previewRef}
         className="relative aspect-[5/3] w-full overflow-hidden rounded-md border bg-background"
@@ -431,7 +416,7 @@ export function FieldGradientGroup({
               aria-label={`Field anchor ${anchor.id}`}
               className={cn(
                 "gradient-stop-handle absolute size-4 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full",
-                isSelected && "gradient-stop-handle-selected"
+                isSelected && "gradient-stop-handle-selected",
               )}
               key={anchor.id}
               onClick={() => onSelectAnchor(anchor.id)}
@@ -448,95 +433,82 @@ export function FieldGradientGroup({
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs">Color</span>
-        <div className="flex items-center gap-2">
-          <FloatingColorPicker
-            onChange={(color) =>
-              onUpdateAnchor(selectedAnchor.id, { color }, { history: "skip" })
-            }
-            onChangeEnd={onInteractionEnd}
-            onChangeStart={onInteractionStart}
-            value={selectedAnchor.color}
-          />
-          <Button
-            aria-label="Remove selected field anchor"
-            disabled={!canRemoveAnchor}
-            onClick={() => onRemoveAnchor(selectedAnchor.id)}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <Trash2 />
-          </Button>
-        </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <ColorField
+          label="Color"
+          onChange={(color) =>
+            onUpdateAnchor(selectedAnchor.id, { color }, { history: "skip" })
+          }
+          onChangeEnd={onInteractionEnd}
+          onChangeStart={onInteractionStart}
+          value={selectedAnchor.color}
+        />
+        <Button
+          disabled={!canRemoveAnchor}
+          onClick={() => onRemoveAnchor(selectedAnchor.id)}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <Trash2 aria-hidden slot="icon-start" />
+          Remove selected field anchor
+        </Button>
       </div>
 
-      <div className="widget-inline-fields">
-        <div className="widget-field widget-field-mode">
-          <span className="text-xs">Mode</span>
-          <Select
-            onValueChange={(nextValue) => onSetMode(nextValue as FieldGradientMode)}
-            value={value.mode}
-          >
-            <SelectTrigger
-              aria-label="Field gradient mode"
-              className="w-full bg-background text-xs"
-              size="xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem className="text-xs" value="inverse-distance">
-                Inverse Dist
-              </SelectItem>
-              <SelectItem className="text-xs" value="gaussian">
-                Gaussian
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <Select
+        label="Mode"
+        onValueChange={(event) =>
+          onSetMode(event.detail.value as FieldGradientMode)
+        }
+        value={value.mode}
+        variant="inline"
+      >
+        <option value="inverse-distance">Inverse Dist</option>
+        <option value="gaussian">Gaussian</option>
+      </Select>
 
-      <FieldSlider
+      <SliderField
         label="Power p"
         max={6}
         min={0.4}
-        onChange={(nextValue) => onSetPower(nextValue, { history: "skip" })}
-        onChangeEnd={onInteractionEnd}
-        onChangeStart={onInteractionStart}
+        onInteractionEnd={onInteractionEnd}
+        onInteractionStart={onInteractionStart}
+        onValueChange={(nextValue, options) => onSetPower(nextValue, options)}
         step={0.05}
         value={value.power}
       />
-      <FieldSlider
+      <SliderField
         label="Amplitude"
         max={0.6}
         min={0}
-        onChange={(nextValue) => onSetAmplitude(nextValue, { history: "skip" })}
-        onChangeEnd={onInteractionEnd}
-        onChangeStart={onInteractionStart}
+        onInteractionEnd={onInteractionEnd}
+        onInteractionStart={onInteractionStart}
+        onValueChange={(nextValue, options) =>
+          onSetAmplitude(nextValue, options)
+        }
         step={0.005}
         value={value.amplitude}
       />
-      <FieldSlider
+      <SliderField
         label="Freq"
         max={4}
         min={0.3}
-        onChange={(nextValue) => onSetFrequency(nextValue, { history: "skip" })}
-        onChangeEnd={onInteractionEnd}
-        onChangeStart={onInteractionStart}
+        onInteractionEnd={onInteractionEnd}
+        onInteractionStart={onInteractionStart}
+        onValueChange={(nextValue, options) =>
+          onSetFrequency(nextValue, options)
+        }
         step={0.05}
         value={value.frequency}
       />
 
       {showActions ? (
         <div className="grid grid-cols-2 gap-2">
-          <Button onClick={onReset} size="sm" type="button" variant="outline">
-            <RotateCcw />
+          <Button onClick={onReset} size="sm" variant="outline">
+            <RotateCcw aria-hidden slot="icon-start" />
             Reset
           </Button>
-          <Button onClick={onRandomize} size="sm" type="button" variant="outline">
-            <Dices />
+          <Button onClick={onRandomize} size="sm" variant="outline">
+            <Dices aria-hidden slot="icon-start" />
             Randomize
           </Button>
         </div>

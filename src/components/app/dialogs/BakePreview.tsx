@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 
-import { Button } from "@/components/ui/primitives/button";
-import { DialogClose, DialogFooter } from "@/components/ui/primitives/dialog";
-import { FieldGroup } from "@/components/ui/primitives/field-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { Slider } from "@/components/ui/primitives/slider";
-import { ImagePreview } from "@/components/ui/composables/image-preview";
+import { Button, Field, Select } from "@tweakpad/ui/react";
+
+import { SliderField } from "@/components/sidebar/fields";
+import { ImagePreview } from "@/components/common/image-preview";
 import {
   Point2Input,
   type LockPair,
@@ -77,7 +69,10 @@ function clampWidth(value: number) {
     return DEFAULT_PRESET.width;
   }
 
-  return Math.min(MAX_EXPORT_WIDTH, Math.max(MIN_EXPORT_WIDTH, Math.round(value)));
+  return Math.min(
+    MAX_EXPORT_WIDTH,
+    Math.max(MIN_EXPORT_WIDTH, Math.round(value)),
+  );
 }
 
 function clampHeight(value: number) {
@@ -85,11 +80,16 @@ function clampHeight(value: number) {
     return DEFAULT_PRESET.height;
   }
 
-  return Math.min(MAX_EXPORT_HEIGHT, Math.max(MIN_EXPORT_HEIGHT, Math.round(value)));
+  return Math.min(
+    MAX_EXPORT_HEIGHT,
+    Math.max(MIN_EXPORT_HEIGHT, Math.round(value)),
+  );
 }
 
 function matchPresetValue(width: number, height: number) {
-  const preset = EXPORT_PRESETS.find((entry) => entry.width === width && entry.height === height);
+  const preset = EXPORT_PRESETS.find(
+    (entry) => entry.width === width && entry.height === height,
+  );
 
   return preset?.value ?? CUSTOM_PRESET_VALUE;
 }
@@ -114,14 +114,21 @@ function formatExportTimestamp(date = new Date()) {
 
 // The CPU worker bake produces bottom-up rows (legacy convention); flip to top-down so the stored
 // bytes match the GPU readback and the canvas exporters (which never flip).
-function flipRowsTopDown(data: Uint8ClampedArray, width: number, height: number) {
+function flipRowsTopDown(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+) {
   const flipped = new Uint8ClampedArray(data.length);
 
   for (let y = 0; y < height; y += 1) {
     const sourceOffset = y * width * 4;
     const targetOffset = (height - y - 1) * width * 4;
 
-    flipped.set(data.subarray(sourceOffset, sourceOffset + width * 4), targetOffset);
+    flipped.set(
+      data.subarray(sourceOffset, sourceOffset + width * 4),
+      targetOffset,
+    );
   }
 
   return flipped;
@@ -139,7 +146,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function collectStarfieldLayers(
   nodes: SkyboxManifestNode[],
-  layers: Extract<SkyboxManifestNode, { type: "starfield" }>[] = []
+  layers: Extract<SkyboxManifestNode, { type: "starfield" }>[] = [],
 ) {
   nodes.forEach((node) => {
     if (!node.enabled) {
@@ -171,11 +178,20 @@ const EXPORTERS = listSkyboxExporters();
 
 function defaultExporterSelects(formatId: string): Record<string, string> {
   return Object.fromEntries(
-    (getSkyboxExporter(formatId)?.selects ?? []).map((select) => [select.id, select.default])
+    (getSkyboxExporter(formatId)?.selects ?? []).map((select) => [
+      select.id,
+      select.default,
+    ]),
   );
 }
 
-export function BakePreview() {
+const QUALITY_FORMAT: Intl.NumberFormatOptions = {
+  maximumFractionDigits: 0,
+  style: "percent",
+};
+
+// Rendered inside the Image export Dialog: the content plus the Dialog's footer actions.
+export function BakePreview({ onCancel }: { onCancel: () => void }) {
   const [error, setError] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<BakeStatus>("idle");
@@ -183,13 +199,15 @@ export function BakePreview() {
     height: DEFAULT_PRESET.height,
     width: DEFAULT_PRESET.width,
   });
-  const [lockedPairs, setLockedPairs] = useState<LockPair[]>([DIMENSIONS_LOCK_PAIR]);
+  const [lockedPairs, setLockedPairs] = useState<LockPair[]>([
+    DIMENSIONS_LOCK_PAIR,
+  ]);
   const [preset, setPreset] = useState(DEFAULT_PRESET.value);
   const [format, setFormat] = useState(DEFAULT_EXPORTER_ID);
   const [quality, setQuality] = useState(1);
-  const [exporterSelects, setExporterSelects] = useState<Record<string, string>>(() =>
-    defaultExporterSelects(DEFAULT_EXPORTER_ID)
-  );
+  const [exporterSelects, setExporterSelects] = useState<
+    Record<string, string>
+  >(() => defaultExporterSelects(DEFAULT_EXPORTER_ID));
   const [isSaving, setIsSaving] = useState(false);
   const [gpuReady, setGpuReady] = useState(true);
   const requestIdRef = useRef(0);
@@ -203,7 +221,7 @@ export function BakePreview() {
   const exportHeight = clampHeight(dimensions.height);
   const manifest = useMemo(
     () => createSkyboxManifest(effectLayers, null, { type: skyGeometryType }),
-    [effectLayers, skyGeometryType]
+    [effectLayers, skyGeometryType],
   );
   const currentExporter = getSkyboxExporter(format);
 
@@ -258,7 +276,11 @@ export function BakePreview() {
     }
 
     const canvas = document.createElement("canvas");
-    const renderer = new THREE.WebGPURenderer({ alpha: true, antialias: false, canvas });
+    const renderer = new THREE.WebGPURenderer({
+      alpha: true,
+      antialias: false,
+      canvas,
+    });
 
     await renderer.init();
 
@@ -285,13 +307,18 @@ export function BakePreview() {
   const bakeStarfieldTextures = (
     starfieldService: StarfieldGpuBakeService,
     bakeManifest: SkyboxManifest,
-    width: number
+    width: number,
   ) => {
-    const starfieldLayers = collectStarfieldLayers(migrateManifestToV2(bakeManifest).nodes);
+    const starfieldLayers = collectStarfieldLayers(
+      migrateManifestToV2(bakeManifest).nodes,
+    );
     const textures = new Map<string, THREE.Texture>();
 
     starfieldLayers.forEach((layer) => {
-      const params = { ...layer.params, quality: IMAGE_EXPORT_STARFIELD_QUALITY };
+      const params = {
+        ...layer.params,
+        quality: IMAGE_EXPORT_STARFIELD_QUALITY,
+      };
       const key = starfieldService.createBakeKey(params, width);
       const texture = starfieldService.bakeTexture(params, key, width);
 
@@ -306,10 +333,14 @@ export function BakePreview() {
   const runGpuBake = async (
     bakeManifest: SkyboxManifest,
     width: number,
-    height: number
+    height: number,
   ): Promise<BakedSkyboxImageData> => {
     const { skyboxService, starfieldService } = await ensureGpuContext();
-    const starfieldTextures = bakeStarfieldTextures(starfieldService, bakeManifest, width);
+    const starfieldTextures = bakeStarfieldTextures(
+      starfieldService,
+      bakeManifest,
+      width,
+    );
     const imageTextures = await loadSkyboxImageTextures(bakeManifest);
 
     try {
@@ -327,7 +358,7 @@ export function BakePreview() {
   useEffect(() => {
     const worker = new Worker(
       new URL("../../../processes/texture-baking.worker.ts", import.meta.url),
-      { type: "module" }
+      { type: "module" },
     );
 
     workerRef.current = worker;
@@ -338,13 +369,22 @@ export function BakePreview() {
         return;
       }
 
-      if (response.error || !response.data || !response.width || !response.height) {
+      if (
+        response.error ||
+        !response.data ||
+        !response.width ||
+        !response.height
+      ) {
         failPreview(response.error ?? "Skybox export failed.");
         return;
       }
 
       const baked: LdrBake = {
-        data: flipRowsTopDown(new Uint8ClampedArray(response.data), response.width, response.height),
+        data: flipRowsTopDown(
+          new Uint8ClampedArray(response.data),
+          response.width,
+          response.height,
+        ),
         height: response.height,
         width: response.width,
       };
@@ -363,7 +403,11 @@ export function BakePreview() {
             return;
           }
 
-          failPreview(nextError instanceof Error ? nextError.message : "Preview encode failed.");
+          failPreview(
+            nextError instanceof Error
+              ? nextError.message
+              : "Preview encode failed.",
+          );
         });
     };
     worker.onerror = () => {
@@ -429,7 +473,10 @@ export function BakePreview() {
             return;
           }
 
-          worker.postMessage({ height: exportHeight, id, manifest, width: exportWidth }, []);
+          worker.postMessage(
+            { height: exportHeight, id, manifest, width: exportWidth },
+            [],
+          );
         }
       })();
     }, 200);
@@ -447,7 +494,10 @@ export function BakePreview() {
     setPreset(matchPresetValue(nextWidth, nextHeight));
   }
 
-  function handleDimensionsChange(next: Point2Value, options?: PointInputChangeOptions) {
+  function handleDimensionsChange(
+    next: Point2Value,
+    options?: PointInputChangeOptions,
+  ) {
     if (isDimensionsLocked(lockedPairs)) {
       if (options?.sourceAxis === "y") {
         const nextWidth = clampWidth(clampHeight(next.y) * 2);
@@ -504,8 +554,15 @@ export function BakePreview() {
           throw new Error("EXR export requires WebGPU.");
         }
 
-        const starfieldTextures = bakeStarfieldTextures(gpu.starfieldService, manifest, exportWidth);
-        const moonTextures = await gpu.skyboxService.prepareMoonTextures(manifest, exportHeight);
+        const starfieldTextures = bakeStarfieldTextures(
+          gpu.starfieldService,
+          manifest,
+          exportWidth,
+        );
+        const moonTextures = await gpu.skyboxService.prepareMoonTextures(
+          manifest,
+          exportHeight,
+        );
         const imageTextures = await loadSkyboxImageTextures(manifest);
 
         setIsSaving(true);
@@ -531,10 +588,13 @@ export function BakePreview() {
                   width: exportWidth,
                 }),
             },
-            { selects: exporterSelects }
+            { selects: exporterSelects },
           );
 
-          downloadBlob(blob, `skybox-studio-${formatExportTimestamp()}.${exporter.extension}`);
+          downloadBlob(
+            blob,
+            `skybox-studio-${formatExportTimestamp()}.${exporter.extension}`,
+          );
         } finally {
           disposeSkyboxImageTextures(imageTextures);
           setIsSaving(false);
@@ -550,13 +610,23 @@ export function BakePreview() {
       }
 
       const blob = await exporter.encode(
-        { data: baked.data, height: baked.height, kind: "ldr", width: baked.width },
-        { quality }
+        {
+          data: baked.data,
+          height: baked.height,
+          kind: "ldr",
+          width: baked.width,
+        },
+        { quality },
       );
 
-      downloadBlob(blob, `skybox-studio-${formatExportTimestamp()}.${exporter.extension}`);
+      downloadBlob(
+        blob,
+        `skybox-studio-${formatExportTimestamp()}.${exporter.extension}`,
+      );
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Export failed.");
+      setError(
+        nextError instanceof Error ? nextError.message : "Export failed.",
+      );
     }
   }
 
@@ -564,148 +634,161 @@ export function BakePreview() {
   const canSave = status === "ready" && !isSaving && !exrUnavailable;
 
   return (
-    <div className="flex min-w-[min(860px,calc(100vw-4rem))] flex-col gap-4">
-      <div className="flex flex-col gap-4 sm:flex-row-reverse sm:items-start">
-        <div className="flex w-full flex-col gap-4 sm:w-64 sm:shrink-0">
-      <FieldGroup contentClassName="flex flex-col gap-2" label="Resolution">
-        <Select onValueChange={handlePresetChange} value={preset}>
-          <SelectTrigger
-            aria-label="Export resolution preset"
-            className="w-full bg-background text-xs"
-            size="sm"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {EXPORT_PRESETS.map((entry) => (
-              <SelectItem className="text-xs" key={entry.value} value={entry.value}>
-                {entry.label}
-              </SelectItem>
-            ))}
-            {preset === CUSTOM_PRESET_VALUE ? (
-              <SelectItem className="text-xs" value={CUSTOM_PRESET_VALUE}>
-                Custom · {exportWidth}×{exportHeight}
-              </SelectItem>
-            ) : null}
-          </SelectContent>
-        </Select>
+    <>
+      <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <Field legend="Resolution" legendScale="field">
+              <div className="grid gap-2" slot="group">
+                <Select
+                  label="Preset"
+                  onValueChange={(event) =>
+                    handlePresetChange(String(event.detail.value))
+                  }
+                  value={preset}
+                  variant="inline"
+                >
+                  {EXPORT_PRESETS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                  {preset === CUSTOM_PRESET_VALUE ? (
+                    <option value={CUSTOM_PRESET_VALUE}>
+                      Custom · {exportWidth}×{exportHeight}
+                    </option>
+                  ) : null}
+                </Select>
 
-        <Point2Input
-          fields={{
-            x: { label: "W", max: MAX_EXPORT_WIDTH, min: MIN_EXPORT_WIDTH, step: 2 },
-            y: { label: "H", max: MAX_EXPORT_HEIGHT, min: MIN_EXPORT_HEIGHT, step: 1 },
-          }}
-          formatValue={(value) => String(Math.round(value))}
-          label="Size"
-          layout="vertical"
-          locks={[{ defaultLocked: true, optional: true, pair: DIMENSIONS_LOCK_PAIR }]}
-          lockedPairs={lockedPairs}
-          onLockedPairsChange={setLockedPairs}
-          onValueChange={handleDimensionsChange}
-          value={{ x: exportWidth, y: exportHeight }}
-        />
-      </FieldGroup>
+                <Point2Input
+                  fields={{
+                    x: {
+                      label: "W",
+                      max: MAX_EXPORT_WIDTH,
+                      min: MIN_EXPORT_WIDTH,
+                      step: 2,
+                    },
+                    y: {
+                      label: "H",
+                      max: MAX_EXPORT_HEIGHT,
+                      min: MIN_EXPORT_HEIGHT,
+                      step: 1,
+                    },
+                  }}
+                  formatValue={(value) => String(Math.round(value))}
+                  label="Size"
+                  layout="vertical"
+                  locks={[
+                    {
+                      defaultLocked: true,
+                      optional: true,
+                      pair: DIMENSIONS_LOCK_PAIR,
+                    },
+                  ]}
+                  lockedPairs={lockedPairs}
+                  onLockedPairsChange={setLockedPairs}
+                  onValueChange={handleDimensionsChange}
+                  value={{ x: exportWidth, y: exportHeight }}
+                />
+              </div>
+            </Field>
 
-      <FieldGroup contentClassName="flex flex-col gap-2" label="Format">
-        <Select onValueChange={handleFormatChange} value={format}>
-          <SelectTrigger aria-label="Export format" className="w-full bg-background text-xs" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {EXPORTERS.map((exporter) => (
-              <SelectItem
-                className="text-xs"
-                disabled={exporter.hdr && !gpuReady}
-                key={exporter.id}
-                value={exporter.id}
-              >
-                {exporter.label}
-                {exporter.hdr && !gpuReady ? " · needs WebGPU" : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <Field legend="Format" legendScale="field">
+              <div className="grid gap-2" slot="group">
+                <Select
+                  label="File type"
+                  onValueChange={(event) =>
+                    handleFormatChange(String(event.detail.value))
+                  }
+                  value={format}
+                  variant="inline"
+                >
+                  {EXPORTERS.map((exporter) => (
+                    <option
+                      disabled={exporter.hdr && !gpuReady}
+                      key={exporter.id}
+                      value={exporter.id}
+                    >
+                      {exporter.label}
+                      {exporter.hdr && !gpuReady ? " · needs WebGPU" : ""}
+                    </option>
+                  ))}
+                </Select>
 
-        {currentExporter?.quality ? (
-          <div className="flex items-center gap-3">
-            <span className="w-12 shrink-0 text-xs text-muted-foreground">Quality</span>
-            <Slider
-              aria-label="Export quality"
-              className="flex-1"
-              max={currentExporter.quality.max}
-              min={currentExporter.quality.min}
-              onValueChange={([value]) => setQuality(value)}
-              step={currentExporter.quality.step}
-              value={[quality]}
-            />
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-              {Math.round(quality * 100)}%
-            </span>
-          </div>
-        ) : null}
+                {currentExporter?.quality ? (
+                  <SliderField
+                    format={QUALITY_FORMAT}
+                    label="Quality"
+                    max={currentExporter.quality.max}
+                    min={currentExporter.quality.min}
+                    onValueChange={(value) => setQuality(value)}
+                    step={currentExporter.quality.step}
+                    value={quality}
+                  />
+                ) : null}
 
-        {currentExporter?.selects?.map((select) => (
-          <div className="flex items-center gap-3" key={select.id}>
-            <span className="w-20 shrink-0 text-xs text-muted-foreground">{select.label}</span>
-            <Select
-              onValueChange={(value) =>
-                setExporterSelects((current) => ({ ...current, [select.id]: value }))
-              }
-              value={exporterSelects[select.id] ?? select.default}
-            >
-              <SelectTrigger
-                aria-label={`EXR ${select.label}`}
-                className="flex-1 bg-background text-xs"
-                size="sm"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {select.options.map((option) => (
-                  <SelectItem className="text-xs" key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
+                {currentExporter?.selects?.map((select) => (
+                  <Select
+                    key={select.id}
+                    label={select.label}
+                    onValueChange={(event) =>
+                      setExporterSelects((current) => ({
+                        ...current,
+                        [select.id]: String(event.detail.value),
+                      }))
+                    }
+                    value={exporterSelects[select.id] ?? select.default}
+                    variant="inline"
+                  >
+                    {select.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ))}
 
-        {currentExporter?.hdr ? (
-          <span className="text-[0.6875rem] text-muted-foreground">
-            HDR · linear float. Preview shown in SDR.
-          </span>
-        ) : null}
-      </FieldGroup>
+                {currentExporter?.hdr ? (
+                  <span className="text-xs text-muted-foreground">
+                    HDR · linear float. Preview shown in SDR.
+                  </span>
+                ) : null}
+              </div>
+            </Field>
+          </div>
+
+          <ImagePreview
+            alt="Baked skybox export preview"
+            className="aspect-[2/1] max-h-[55vh] min-h-48 w-full"
+            emptyState={
+              <span className="text-xs text-muted-foreground">No preview</span>
+            }
+            naturalHeight={exportHeight}
+            naturalWidth={exportWidth}
+            src={previewUrl}
+            status={status === "loading" ? "loading" : "ready"}
+          />
         </div>
 
-        <ImagePreview
-          alt="Baked skybox export preview"
-          className="aspect-[2/1] max-h-[55vh] min-h-48 w-full sm:w-auto sm:flex-1"
-          emptyState={<span className="text-xs text-muted-foreground">No preview</span>}
-          naturalHeight={exportHeight}
-          naturalWidth={exportWidth}
-          src={previewUrl}
-          status={status === "loading" ? "loading" : "ready"}
-        />
+        {error ? (
+          <p className="text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
 
-      {error ? (
-        <p className="text-xs text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="ghost">
-            Cancel
-          </Button>
-        </DialogClose>
-        <Button disabled={!canSave} onClick={() => void handleSave()} type="button">
-          {isSaving ? "Saving…" : `Save ${currentExporter?.extension.toUpperCase() ?? ""}`.trim()}
-        </Button>
-      </DialogFooter>
-    </div>
+      <Button onClick={onCancel} slot="footer" variant="ghost">
+        Cancel
+      </Button>
+      <Button
+        disabled={!canSave}
+        onClick={() => void handleSave()}
+        slot="footer"
+      >
+        {isSaving
+          ? "Saving…"
+          : `Save ${currentExporter?.extension.toUpperCase() ?? ""}`.trim()}
+      </Button>
+    </>
   );
 }

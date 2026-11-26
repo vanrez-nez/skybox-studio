@@ -5,13 +5,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { ZoomIn, ZoomOut } from "lucide-react";
+import { Button, Spinner } from "@tweakpad/ui/react";
 
-import { Button } from "@/components/ui/primitives/button";
 import { cn } from "@/lib/utils";
 
-export const IMAGE_PREVIEW_ACTION_CLASS =
-  "bg-secondary text-secondary-foreground shadow-sm hover:bg-card!";
+// Pan/zoom viewer for baked and loaded images. The checkerboard viewport and drag-to-pan have no
+// library equivalent and stay a custom surface; its zoom actions and loading state are library
+// components.
 
 const DEFAULT_MIN_ZOOM = 0.5;
 const DEFAULT_MAX_ZOOM = 4;
@@ -35,7 +36,11 @@ type ImagePreviewProps = {
   zoomStep?: number;
 };
 
-function clampPanOffset(value: number, imageSize: number, viewportSize: number) {
+function clampPanOffset(
+  value: number,
+  imageSize: number,
+  viewportSize: number,
+) {
   const maxOffset = Math.max(0, (imageSize - viewportSize) / 2);
 
   return Math.min(maxOffset, Math.max(-maxOffset, value));
@@ -102,7 +107,10 @@ export function ImagePreview({
   }, [src]);
 
   const fitScale =
-    naturalWidth > 0 && naturalHeight > 0 && viewport.width > 0 && viewport.height > 0
+    naturalWidth > 0 &&
+    naturalHeight > 0 &&
+    viewport.width > 0 &&
+    viewport.height > 0
       ? Math.min(viewport.width / naturalWidth, viewport.height / naturalHeight)
       : 1;
   const imageWidth = naturalWidth * fitScale * zoom;
@@ -118,7 +126,8 @@ export function ImagePreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageHeight, imageWidth, viewport.height, viewport.width]);
 
-  const canZoom = controls && Boolean(src) && naturalWidth > 0 && naturalHeight > 0;
+  const canZoom =
+    controls && Boolean(src) && naturalWidth > 0 && naturalHeight > 0;
   const canPan = Boolean(src) && naturalWidth > 0 && naturalHeight > 0;
 
   return (
@@ -126,7 +135,7 @@ export function ImagePreview({
       className={cn(
         "transparent-checker relative flex touch-none items-center justify-center overflow-hidden rounded-md border",
         canPan ? (isPanning ? "cursor-grabbing" : "cursor-grab") : undefined,
-        className
+        className,
       )}
       onPointerCancel={() => {
         panDragRef.current = null;
@@ -158,7 +167,7 @@ export function ImagePreview({
           clampPan({
             x: drag.x + event.clientX - drag.startX,
             y: drag.y + event.clientY - drag.startY,
-          })
+          }),
         );
       }}
       onPointerUp={(event) => {
@@ -178,32 +187,32 @@ export function ImagePreview({
           {canZoom ? (
             <>
               <Button
-                aria-label="Zoom out"
-                className={IMAGE_PREVIEW_ACTION_CLASS}
                 disabled={zoom <= minZoom}
                 onClick={(event) => {
                   event.stopPropagation();
-                  setZoom((currentZoom) => Math.max(minZoom, currentZoom - zoomStep));
+                  setZoom((currentZoom) =>
+                    Math.max(minZoom, currentZoom - zoomStep),
+                  );
                 }}
                 size="icon-sm"
-                type="button"
                 variant="secondary"
               >
-                <ZoomOut />
+                <ZoomOut aria-hidden slot="icon-start" />
+                Zoom out
               </Button>
               <Button
-                aria-label="Zoom in"
-                className={IMAGE_PREVIEW_ACTION_CLASS}
                 disabled={zoom >= maxZoom}
                 onClick={(event) => {
                   event.stopPropagation();
-                  setZoom((currentZoom) => Math.min(maxZoom, currentZoom + zoomStep));
+                  setZoom((currentZoom) =>
+                    Math.min(maxZoom, currentZoom + zoomStep),
+                  );
                 }}
                 size="icon-sm"
-                type="button"
                 variant="secondary"
               >
-                <ZoomIn />
+                <ZoomIn aria-hidden slot="icon-start" />
+                Zoom in
               </Button>
             </>
           ) : null}
@@ -211,7 +220,7 @@ export function ImagePreview({
       ) : null}
 
       {status === "loading" ? (
-        <Loader2 className="animate-spin text-muted-foreground" />
+        <Spinner label="Loading preview" />
       ) : src ? (
         <img
           alt={alt}
@@ -219,7 +228,7 @@ export function ImagePreview({
             // Absolutely positioned + centered so the (zoomed) image never contributes to layout —
             // otherwise the first zoom would resize the auto-sized dialog before overflow clips it.
             "pointer-events-none absolute top-1/2 left-1/2 max-h-none max-w-none object-contain select-none",
-            contentClassName
+            contentClassName,
           )}
           src={src}
           style={
@@ -229,11 +238,13 @@ export function ImagePreview({
                   transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px)`,
                   width: `${imageWidth}px`,
                 }
-              : { transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px)` }
+              : {
+                  transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px)`,
+                }
           }
         />
       ) : (
-        emptyState ?? null
+        (emptyState ?? null)
       )}
     </div>
   );

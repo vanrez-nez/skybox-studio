@@ -1,43 +1,46 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
-  draggable,
-  dropTargetForElements,
-  monitorForElements,
-} from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+  type ComponentType,
+  type CSSProperties,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import {
-  attachClosestEdge,
-  extractClosestEdge,
-  type Edge,
-} from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
-import { Blend, CircleDot, Ellipsis, Eye, EyeOff, Focus, Lock, LockOpen, Trash2 } from "lucide-react";
-
+  Blend as BlendIcon,
+  CircleDot,
+  Ellipsis,
+  Focus,
+  Lock,
+  LockOpen,
+  Trash2,
+  type LucideProps,
+} from "lucide-react";
+import { type TpSelect } from "@tweakpad/ui";
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/primitives/context-menu";
+  type LayersChange,
+  type Layer as LayerRecord,
+  type TpLayers,
+} from "@tweakpad/ui/widgets";
+import { eyeIcon } from "@tweakpad/ui/icons/eye";
+import { eyeOffIcon } from "@tweakpad/ui/icons/eye-off";
+import { lockIcon } from "@tweakpad/ui/icons/lock";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/primitives/dropdown-menu";
-import { Button } from "@/components/ui/primitives/button";
-import { Input } from "@/components/ui/primitives/input";
-import {
+  Button,
+  EmptyState,
+  InputGroup,
+  Menu,
+  MenuItem,
   Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/primitives/select";
-import { SliderInput } from "@/components/ui/composables/slider-input";
+  Separator,
+  Toggle,
+} from "@tweakpad/ui/react";
+import { Layers } from "@tweakpad/ui/widgets/react";
+
+import { NumberField } from "@/components/sidebar/fields";
 import { Widget } from "../panels/Widget";
 import { BLEND_MODE_GROUPS } from "@/effects/blend-modes";
 import {
@@ -47,358 +50,173 @@ import {
   type EffectLayer,
   type EffectLayerBlendMode,
 } from "@/effects/effect-layer";
-import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/store/app";
 
-const LAYER_DRAG_TYPE = "effect-layer";
+// Blend and opacity share the header bar 3:2, so the longest mode name ("Color Dodge") shows in
+// full and the percentage stays compact.
+const BLEND_SHARE: CSSProperties = { flex: "3 1 0" };
+const OPACITY_SHARE: CSSProperties = { flex: "2 1 0" };
+
+// Layer rows are rendered by the Layers widget (Lit templates), which cannot render React
+// components, so each lucide icon component is rendered once into a detached SVG and cloned for
+// every row.
+const iconCache = new Map<ComponentType<LucideProps>, SVGElement>();
+
+function iconElement(Icon: ComponentType<LucideProps>) {
+  let svg = iconCache.get(Icon);
+
+  if (!svg) {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+
+    flushSync(() => root.render(<Icon aria-hidden size="1em" />));
+    svg = host.querySelector("svg") ?? undefined;
+    root.unmount();
+
+    if (!svg) {
+      return null;
+    }
+
+    iconCache.set(Icon, svg);
+  }
+
+  return svg.cloneNode(true) as SVGElement;
+}
 
 function getLayerIcon(layer: EffectLayer) {
   return getEffectLayerAddon(layer.type).Icon ?? CircleDot;
 }
 
-function isLayerDragData(data: Record<string, unknown>): data is {
-  index: number;
-  layerId: string;
-  type: typeof LAYER_DRAG_TYPE;
-} {
-  return (
-    data.type === LAYER_DRAG_TYPE &&
-    typeof data.layerId === "string" &&
-    typeof data.index === "number"
-  );
+/**
+ * One record per effect layer. Visibility maps onto the layer's `enabled` flag (a hidden layer
+ * stays selectable and editable, so it is not the widget's freezing `enabled` state); the lock
+ * shows only while locked, and a press on it unlocks the layer.
+ */
+function toLayerRecord(layer: EffectLayer): LayerRecord<EffectLayer> {
+  return {
+    data: layer,
+    id: layer.id,
+    label: layer.name,
+    states: [
+      {
+        label: "Lock",
+        name: "locked",
+        value: layer.locked ? "locked" : "unlocked",
+        values: [
+          { icon: lockIcon, label: "Locked", value: "locked" },
+          { label: "Unlocked", value: "unlocked" },
+        ],
+      },
+      {
+        label: "Visibility",
+        name: "visibility",
+        value: layer.enabled ? "visible" : "hidden",
+        values: [
+          { icon: eyeIcon, label: "Visible", value: "visible" },
+          { dims: true, icon: eyeOffIcon, label: "Hidden", value: "hidden" },
+        ],
+      },
+    ],
+  };
 }
 
-type LayerRowProps = {
-  canDeleteLayer: boolean;
-  editingLayerId: string | null;
-  editingName: string;
-  index: number;
-  isSelected: boolean;
-  layer: EffectLayer;
-  onCancelRename: () => void;
-  onCommitRename: () => void;
-  onDelete: (id: string) => void;
-  onEditingNameChange: (name: string) => void;
-  onRenameFromMenu: (layer: EffectLayer) => void;
-  onSelect: (id: string) => void;
-  onSetLocked: (id: string, locked: boolean) => void;
-  onStartRename: (layer: EffectLayer) => void;
-  onToggleEnabled: (id: string) => void;
-};
+/** The layer id of the row an event happened in, read across the widget's shadow roots. */
+function layerIdFromEvent(event: Event): string | null {
+  for (const node of event.composedPath()) {
+    if (node instanceof HTMLElement && node.localName === "tp-tree-item") {
+      const state = (node as HTMLElement & { state?: { id: string } | null })
+        .state;
 
-function LayerRow({
-  canDeleteLayer,
-  editingLayerId,
-  editingName,
-  index,
-  isSelected,
-  layer,
-  onCancelRename,
-  onCommitRename,
-  onDelete,
-  onEditingNameChange,
-  onRenameFromMenu,
-  onSelect,
-  onSetLocked,
-  onStartRename,
-  onToggleEnabled,
-}: LayerRowProps) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const editingInputRef = useRef<HTMLInputElement>(null);
-  const [closestEdge, setClosestEdge] = useState<Edge | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const LayerIcon = getLayerIcon(layer);
-  const isEditing = layer.id === editingLayerId;
-
-  useEffect(() => {
-    if (!isEditing) {
-      return;
+      return state?.id ?? null;
     }
+  }
 
-    const focusInput = window.setTimeout(() => {
-      window.requestAnimationFrame(() => {
-        editingInputRef.current?.focus();
-        editingInputRef.current?.select();
-      });
-    }, 50);
-
-    return () => {
-      window.clearTimeout(focusInput);
-    };
-  }, [isEditing]);
-
-  useEffect(() => {
-    const row = rowRef.current;
-
-    if (!row) {
-      return;
-    }
-
-    return combine(
-      draggable({
-        element: row,
-        getInitialData: () => ({
-          index,
-          layerId: layer.id,
-          type: LAYER_DRAG_TYPE,
-        }),
-        onDragStart: () => setIsDragging(true),
-        onDrop: () => setIsDragging(false),
-      }),
-      dropTargetForElements({
-        canDrop: ({ source }) =>
-          isLayerDragData(source.data) && source.data.layerId !== layer.id,
-        element: row,
-        getData: ({ element, input }) =>
-          attachClosestEdge(
-            {
-              index,
-              layerId: layer.id,
-              type: LAYER_DRAG_TYPE,
-            },
-            {
-              allowedEdges: ["top", "bottom"],
-              element,
-              input,
-            }
-          ),
-        getIsSticky: () => true,
-        onDrag: ({ self }) => setClosestEdge(extractClosestEdge(self.data)),
-        onDragEnter: ({ self }) => setClosestEdge(extractClosestEdge(self.data)),
-        onDragLeave: () => setClosestEdge(null),
-        onDrop: () => setClosestEdge(null),
-      })
-    );
-  }, [index, layer.id]);
-
-  const handleRowKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onSelect(layer.id);
-    }
-  };
-
-  const handleRenameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      onCommitRename();
-    }
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancelRename();
-    }
-  };
-
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <div
-          ref={rowRef}
-          aria-label={`${layer.name} layer`}
-          aria-selected={isSelected}
-          className={cn(
-            "relative flex h-8 cursor-grab items-center gap-2 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 active:cursor-grabbing [&_svg:not([class*='size-'])]:size-3",
-            isSelected
-              ? "bg-accent text-accent-foreground"
-              : "hover:bg-accent hover:text-accent-foreground",
-            !layer.enabled && "opacity-60",
-            isDragging && "opacity-50"
-          )}
-          data-layer-row-id={layer.id}
-          onClick={() => onSelect(layer.id)}
-          onDoubleClick={() => onStartRename(layer)}
-          onKeyDown={handleRowKeyDown}
-          role="option"
-          tabIndex={0}
-        >
-          {closestEdge ? (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "pointer-events-none absolute right-2 left-2 flex items-center",
-                closestEdge === "top" ? "top-0" : "bottom-0"
-              )}
-            >
-              <span className="size-1.5 rounded-full bg-ring" />
-              <span className="h-0.5 flex-1 bg-ring" />
-              <span className="size-1.5 rounded-full bg-ring" />
-            </span>
-          ) : null}
-          <LayerIcon />
-          {isEditing ? (
-            <Input
-              ref={editingInputRef}
-              aria-label="Layer name"
-              className="h-6 min-w-0 flex-1 bg-background text-xs"
-              data-layer-rename-input={layer.id}
-              onChange={(event) => onEditingNameChange(event.target.value)}
-              onClick={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onKeyDown={handleRenameKeyDown}
-              value={editingName}
-            />
-          ) : (
-            <span className="min-w-0 flex-1 truncate">{layer.name}</span>
-          )}
-          {layer.locked ? (
-            <Button
-              aria-label="Unlock layer"
-              onClick={(event) => {
-                event.stopPropagation();
-                onSetLocked(layer.id, false);
-              }}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <Lock />
-            </Button>
-          ) : null}
-          <Button
-            aria-label={layer.enabled ? "Disable layer" : "Enable layer"}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleEnabled(layer.id);
-            }}
-            size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            {layer.enabled ? <Eye /> : <EyeOff />}
-          </Button>
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          onClick={() => onRenameFromMenu(layer)}
-          onSelect={() => onRenameFromMenu(layer)}
-        >
-          Rename
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onToggleEnabled(layer.id)}>
-          {layer.enabled ? "Disable" : "Enable"}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onSetLocked(layer.id, !layer.locked)}>
-          {layer.locked ? "Unlock" : "Lock"}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          disabled={!canDeleteLayer}
-          onSelect={() => onDelete(layer.id)}
-          variant="destructive"
-        >
-          Delete
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  );
+  return null;
 }
 
 export function LayersWidget() {
-  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState("");
-  const [isBlendSelectOpen, setIsBlendSelectOpen] = useState(false);
+  const layersId = useId();
+  const layersRef = useRef<TpLayers | null>(null);
+  const blendSelectRef = useRef<TpSelect | null>(null);
+  const [contextLayerId, setContextLayerId] = useState<string | null>(null);
   const addEffectLayer = useWorkspaceStore((state) => state.addEffectLayer);
-  const beginHistoryTransaction = useWorkspaceStore((state) => state.beginHistoryTransaction);
+  const beginHistoryTransaction = useWorkspaceStore(
+    (state) => state.beginHistoryTransaction,
+  );
   const clearPreviewEffectLayerBlendMode = useWorkspaceStore(
-    (state) => state.clearPreviewEffectLayerBlendMode
+    (state) => state.clearPreviewEffectLayerBlendMode,
   );
-  const commitHistoryTransaction = useWorkspaceStore((state) => state.commitHistoryTransaction);
-  const deleteEffectLayer = useWorkspaceStore((state) => state.deleteEffectLayer);
-  const deleteSelectedEffectLayer = useWorkspaceStore((state) => state.deleteSelectedEffectLayer);
-  const emitLayerFocusRequest = useWorkspaceStore((state) => state.emitLayerFocusRequest);
+  const commitHistoryTransaction = useWorkspaceStore(
+    (state) => state.commitHistoryTransaction,
+  );
+  const deleteEffectLayer = useWorkspaceStore(
+    (state) => state.deleteEffectLayer,
+  );
+  const deleteSelectedEffectLayer = useWorkspaceStore(
+    (state) => state.deleteSelectedEffectLayer,
+  );
+  const emitLayerFocusRequest = useWorkspaceStore(
+    (state) => state.emitLayerFocusRequest,
+  );
   const effectLayers = useWorkspaceStore((state) => state.effectLayers);
-  const reorderEffectLayer = useWorkspaceStore((state) => state.reorderEffectLayer);
-  const renameEffectLayer = useWorkspaceStore((state) => state.renameEffectLayer);
-  const selectEffectLayer = useWorkspaceStore((state) => state.selectEffectLayer);
-  const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
-  const setEffectLayerBlendMode = useWorkspaceStore((state) => state.setEffectLayerBlendMode);
-  const setEffectLayerOpacity = useWorkspaceStore((state) => state.setEffectLayerOpacity);
-  const setPreviewEffectLayerBlendMode = useWorkspaceStore(
-    (state) => state.setPreviewEffectLayerBlendMode
+  const reorderEffectLayer = useWorkspaceStore(
+    (state) => state.reorderEffectLayer,
   );
-  const setEffectLayerLocked = useWorkspaceStore((state) => state.setEffectLayerLocked);
-  const toggleEffectLayerEnabled = useWorkspaceStore((state) => state.toggleEffectLayerEnabled);
+  const renameEffectLayer = useWorkspaceStore(
+    (state) => state.renameEffectLayer,
+  );
+  const selectEffectLayer = useWorkspaceStore(
+    (state) => state.selectEffectLayer,
+  );
+  const selectedLayerId = useWorkspaceStore((state) => state.selectedLayerId);
+  const setEffectLayerBlendMode = useWorkspaceStore(
+    (state) => state.setEffectLayerBlendMode,
+  );
+  const setEffectLayerOpacity = useWorkspaceStore(
+    (state) => state.setEffectLayerOpacity,
+  );
+  const setPreviewEffectLayerBlendMode = useWorkspaceStore(
+    (state) => state.setPreviewEffectLayerBlendMode,
+  );
+  const setEffectLayerLocked = useWorkspaceStore(
+    (state) => state.setEffectLayerLocked,
+  );
+  const toggleEffectLayerEnabled = useWorkspaceStore(
+    (state) => state.toggleEffectLayerEnabled,
+  );
   const canDeleteLayer = effectLayers.length > 0 && Boolean(selectedLayerId);
-  const selectedLayer = effectLayers.find((layer) => layer.id === selectedLayerId);
+  const selectedLayer = effectLayers.find(
+    (layer) => layer.id === selectedLayerId,
+  );
   const selectedLayerFocusTarget = getEffectLayerFocusTarget(selectedLayer);
+  const contextLayer = effectLayers.find(
+    (layer) => layer.id === contextLayerId,
+  );
+  const records = useMemo(() => effectLayers.map(toLayerRecord), [effectLayers]);
+  const selection = useMemo(
+    () => (selectedLayerId ? [selectedLayerId] : []),
+    [selectedLayerId],
+  );
 
+  // The row context menu targets the whole stack; remember which row it was opened on.
   useEffect(() => {
-    if (!editingLayerId) {
+    const layers = layersRef.current;
+
+    if (!layers) {
       return;
     }
 
-    const cancelOnOutsidePointerDown = (event: PointerEvent) => {
-      const target = event.target;
+    const rememberRow = (event: Event) =>
+      setContextLayerId(layerIdFromEvent(event));
 
-      if (!(target instanceof Element)) {
-        cancelRename();
-        return;
-      }
+    layers.addEventListener("contextmenu", rememberRow, true);
 
-      const targetLayerRow = target.closest("[data-layer-row-id]");
-
-      if (targetLayerRow?.getAttribute("data-layer-row-id") !== editingLayerId) {
-        cancelRename();
-      }
-    };
-    document.addEventListener("pointerdown", cancelOnOutsidePointerDown, true);
-
-    return () => {
-      document.removeEventListener("pointerdown", cancelOnOutsidePointerDown, true);
-    };
-  }, [editingLayerId]);
-
-  useEffect(
-    () =>
-      monitorForElements({
-        canMonitor: ({ source }) => isLayerDragData(source.data),
-        onDrop: ({ location, source }) => {
-          const target = location.current.dropTargets[0];
-
-          if (!target || !isLayerDragData(source.data) || !isLayerDragData(target.data)) {
-            return;
-          }
-
-          reorderEffectLayer(
-            source.data.layerId,
-            target.data.layerId,
-            extractClosestEdge(target.data)
-          );
-        },
-      }),
-    [reorderEffectLayer]
-  );
+    return () => layers.removeEventListener("contextmenu", rememberRow, true);
+  }, []);
 
   useEffect(() => {
     clearPreviewEffectLayerBlendMode();
   }, [clearPreviewEffectLayerBlendMode, selectedLayerId]);
-
-  const startRenamingLayer = (layer: EffectLayer) => {
-    selectEffectLayer(layer.id);
-    setEditingLayerId(layer.id);
-    setEditingName(layer.name);
-  };
-
-  const startRenamingLayerFromMenu = (layer: EffectLayer) => {
-    window.setTimeout(() => {
-      startRenamingLayer(layer);
-    }, 0);
-  };
-
-  const commitRename = () => {
-    if (!editingLayerId) {
-      return;
-    }
-
-    renameEffectLayer(editingLayerId, editingName);
-    setEditingLayerId(null);
-  };
-
-  const cancelRename = () => {
-    setEditingLayerId(null);
-  };
 
   const previewBlendMode = (blendMode: EffectLayerBlendMode) => {
     if (!selectedLayer?.id) {
@@ -409,184 +227,295 @@ export function LayersWidget() {
     setPreviewEffectLayerBlendMode(selectedLayer.id, blendMode);
   };
 
+  // The stack is controlled: each accepted proposal goes through the store, which publishes the
+  // new records back. Anything the store has no action for is refused.
+  const applyLayersChange = (
+    change: LayersChange,
+    proposed: readonly LayerRecord[],
+  ) => {
+    switch (change.action) {
+      case "move": {
+        // A flat list: the moved layer lands after its new predecessor, or before its new
+        // successor when it becomes the first row.
+        const [layerId] = change.ids;
+        const order = proposed.map((record) => record.id);
+        const index = layerId ? order.indexOf(layerId) : -1;
+
+        if (!layerId || index === -1) {
+          return false;
+        }
+
+        if (index > 0) {
+          reorderEffectLayer(layerId, order[index - 1], "bottom");
+        } else if (order.length > 1) {
+          reorderEffectLayer(layerId, order[1], "top");
+        }
+
+        return true;
+      }
+      case "rename":
+        renameEffectLayer(change.id, change.label);
+        return true;
+      case "state":
+        for (const id of change.ids) {
+          const layer = effectLayers.find((candidate) => candidate.id === id);
+
+          if (!layer) {
+            continue;
+          }
+
+          if (change.name === "locked") {
+            setEffectLayerLocked(id, change.value === "locked");
+          } else if (
+            change.name === "visibility" &&
+            layer.enabled !== (change.value === "visible")
+          ) {
+            toggleEffectLayerEnabled(id);
+          }
+        }
+
+        return true;
+      default:
+        return false;
+    }
+  };
+
   return (
-    <Widget title="Layers" contentClassName="flex min-h-32 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 border-b pb-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md [&_svg:not([class*='size-'])]:size-4"
-          >
-            <Blend />
-          </span>
-          <Select
-            disabled={!selectedLayer}
-            onOpenChange={(isOpen) => {
-              setIsBlendSelectOpen(isOpen);
+    <Widget title="Layers" value="layers">
+      <Layers
+        canRename
+        canRemove={false}
+        id={layersId}
+        label="Effect layers"
+        layers={records}
+        active={selectedLayerId}
+        value={selection}
+        size="sm"
+        ref={layersRef}
+        renderLayer={(layer) =>
+          iconElement(getLayerIcon((layer as LayerRecord<EffectLayer>).data!))
+        }
+        onTpActiveChange={(event) => {
+          if (event.target !== event.currentTarget) {
+            return;
+          }
 
-              if (!isOpen) {
-                clearPreviewEffectLayerBlendMode();
-              }
-            }}
-            onValueChange={(value) => {
-              clearPreviewEffectLayerBlendMode();
+          if (event.detail.value) {
+            selectEffectLayer(event.detail.value);
+          }
+        }}
+        onTpLayersChange={(event) => {
+          // Controls in the header and footer bubble their own value events through the stack.
+          if (event.target !== event.currentTarget) {
+            return;
+          }
 
-              if (selectedLayer?.id) {
-                setEffectLayerBlendMode(selectedLayer.id, value as EffectLayerBlendMode);
-              }
-            }}
-            open={isBlendSelectOpen}
-            value={selectedLayer?.blendMode ?? "normal"}
-          >
-            <SelectTrigger
-              aria-label="Layer blend mode"
-              className="w-28 bg-background text-xs"
-              size="xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent onPointerLeave={clearPreviewEffectLayerBlendMode}>
-              {BLEND_MODE_GROUPS.map((group, groupIndex) => (
-                <SelectGroup key={group.label}>
-                  {groupIndex > 0 ? <SelectSeparator /> : null}
-                  {group.modes.map((option) => (
-                    <SelectItem
-                      className="text-xs"
-                      key={option.value}
-                      onFocus={() => previewBlendMode(option.value)}
-                      onPointerMove={() => previewBlendMode(option.value)}
-                      value={option.value}
-                    >
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex shrink-0 items-center">
-            <SliderInput
-              ariaLabel="Layer opacity value"
-              disabled={!selectedLayer}
-              onInteractionEnd={commitHistoryTransaction}
-              onInteractionStart={beginHistoryTransaction}
-              onValueChange={(value, options) =>
-                selectedLayer?.id && setEffectLayerOpacity(selectedLayer.id, value, options)
-              }
-              sliderAriaLabel="Layer opacity slider"
-              value={selectedLayer?.opacity ?? 100}
-            />
-          </div>
-        </div>
-        <Button
-          aria-label={selectedLayer?.locked ? "Unlock selected layer" : "Lock selected layer"}
+          const change = event.detail.metadata?.change as LayersChange | undefined;
+
+          if (!change || !applyLayersChange(change, event.detail.value)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <BlendIcon aria-hidden size="1em" slot="header" />
+        <Select
+          aria-label="Blend mode"
+          style={BLEND_SHARE}
           disabled={!selectedLayer}
+          // Keyboard highlighting reports through onItemHighlighted; a non-searchable Select does
+          // not report pointer highlighting, so hover reads the highlighted option on each move.
+          onPointerLeave={() => {
+            if (blendSelectRef.current?.open) {
+              clearPreviewEffectLayerBlendMode();
+            }
+          }}
+          onPointerMove={() => {
+            const select = blendSelectRef.current;
+            const value = select?.open ? select.highlightedValue : undefined;
+
+            if (typeof value === "string") {
+              previewBlendMode(value as EffectLayerBlendMode);
+            }
+          }}
+          onItemHighlighted={(value) => {
+            if (typeof value === "string") {
+              previewBlendMode(value as EffectLayerBlendMode);
+            } else {
+              clearPreviewEffectLayerBlendMode();
+            }
+          }}
+          onOpenChange={(event) => {
+            if (!event.detail.value) {
+              clearPreviewEffectLayerBlendMode();
+            }
+          }}
+          onValueChange={(event) => {
+            clearPreviewEffectLayerBlendMode();
+
+            if (selectedLayer?.id) {
+              setEffectLayerBlendMode(
+                selectedLayer.id,
+                event.detail.value as EffectLayerBlendMode,
+              );
+            }
+          }}
+          ref={blendSelectRef}
+          slot="header"
+          value={selectedLayer?.blendMode ?? "normal"}
+        >
+          {BLEND_MODE_GROUPS.map((group, groupIndex) => [
+            groupIndex > 0 ? <hr key={`${group.label}-separator`} /> : null,
+            ...group.modes.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            )),
+          ])}
+        </Select>
+        <InputGroup slot="header" style={OPACITY_SHARE}>
+          <NumberField
+            ariaLabel="Opacity"
+            disabled={!selectedLayer}
+            max={100}
+            min={0}
+            onInteractionEnd={commitHistoryTransaction}
+            onInteractionStart={beginHistoryTransaction}
+            onValueChange={(value) =>
+              selectedLayer?.id &&
+              setEffectLayerOpacity(selectedLayer.id, value)
+            }
+            step={1}
+            value={selectedLayer?.opacity ?? 100}
+            variant="default"
+          />
+          <span slot="inline-end">%</span>
+        </InputGroup>
+
+        <EmptyState slot="empty" title="Empty layers" />
+
+        <Menu align="start" label="Add layer" slot="footer">
+          <Button size="icon-sm" slot="trigger" variant="ghost">
+            <Ellipsis aria-hidden slot="icon-start" />
+            Add layer
+          </Button>
+          {getEffectLayerAddons().map((addon) => {
+            const AddonIcon = addon.Icon ?? CircleDot;
+
+            return (
+              <MenuItem
+                key={addon.type}
+                onClick={() =>
+                  addEffectLayer(
+                    addon.type,
+                    addon.type === "spot" ||
+                      addon.type === "moon" ||
+                      addon.type === "sun"
+                      ? {
+                          centerDirection:
+                            useWorkspaceStore.getState().sceneLookDirection,
+                        }
+                      : undefined,
+                  )
+                }
+              >
+                <AddonIcon aria-hidden size="1em" />
+                {addon.displayName}
+              </MenuItem>
+            );
+          })}
+        </Menu>
+        <Button
+          disabled={!selectedLayer || !selectedLayerFocusTarget}
           onClick={() => {
-            if (selectedLayer) {
-              setEffectLayerLocked(selectedLayer.id, !selectedLayer.locked);
+            if (selectedLayer?.id && selectedLayerFocusTarget) {
+              emitLayerFocusRequest(selectedLayer.id);
             }
           }}
           size="icon-sm"
-          type="button"
-          variant="secondary"
+          slot="footer"
+          variant="ghost"
         >
-          {selectedLayer?.locked ? <Lock /> : <LockOpen />}
+          <Focus aria-hidden slot="icon-start" />
+          Focus selected layer
         </Button>
-      </div>
-
-      <div aria-label="Effect layers" className="flex flex-col gap-1" role="listbox">
-        {effectLayers.length === 0 ? (
-          <div className="flex h-16 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-            Empty layers
-          </div>
-        ) : null}
-        {effectLayers.map((layer, index) => (
-          <LayerRow
-            canDeleteLayer={canDeleteLayer}
-            editingLayerId={editingLayerId}
-            editingName={editingName}
-            index={index}
-            isSelected={layer.id === selectedLayerId}
-            key={layer.id}
-            layer={layer}
-            onCancelRename={cancelRename}
-            onCommitRename={commitRename}
-            onDelete={deleteEffectLayer}
-            onEditingNameChange={setEditingName}
-            onRenameFromMenu={startRenamingLayerFromMenu}
-            onSelect={selectEffectLayer}
-            onSetLocked={setEffectLayerLocked}
-            onStartRename={startRenamingLayer}
-            onToggleEnabled={toggleEffectLayerEnabled}
-          />
-        ))}
-      </div>
-
-      <div className="mt-auto flex items-center justify-between gap-1 border-t pt-2">
-        <div className="flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                aria-label="Add layer"
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuGroup>
-                {getEffectLayerAddons().map((addon) => {
-                  const AddonIcon = addon.Icon ?? CircleDot;
-
-                  return (
-                    <DropdownMenuItem
-                      key={addon.type}
-                      onSelect={() =>
-                        addEffectLayer(
-                          addon.type,
-                          addon.type === "spot" || addon.type === "moon" || addon.type === "sun"
-                            ? { centerDirection: useWorkspaceStore.getState().sceneLookDirection }
-                            : undefined
-                        )
-                      }
-                    >
-                      <AddonIcon />
-                      {addon.displayName}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            aria-label="Focus selected layer"
-            disabled={!selectedLayer || !selectedLayerFocusTarget}
-            onClick={() => {
-              if (selectedLayer?.id && selectedLayerFocusTarget) {
-                emitLayerFocusRequest(selectedLayer.id);
-              }
-            }}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <Focus />
-          </Button>
-        </div>
+        <Toggle
+          aria-label={
+            selectedLayer?.locked
+              ? "Unlock selected layer"
+              : "Lock selected layer"
+          }
+          disabled={!selectedLayer}
+          onPressedChange={(event) => {
+            if (selectedLayer) {
+              setEffectLayerLocked(
+                selectedLayer.id,
+                event.detail.value === true,
+              );
+            }
+          }}
+          pressed={Boolean(selectedLayer?.locked)}
+          size="icon-sm"
+          slot="header-end"
+        >
+          {selectedLayer?.locked ? (
+            <Lock aria-hidden size="1em" />
+          ) : (
+            <LockOpen aria-hidden size="1em" />
+          )}
+        </Toggle>
         <Button
-          aria-label="Delete selected layer"
-          className="hover:bg-card! hover:text-destructive"
           disabled={!canDeleteLayer}
           onClick={deleteSelectedEffectLayer}
           size="icon-sm"
-          type="button"
-          variant="secondary"
+          slot="footer-end"
+          variant="ghost"
         >
-          <Trash2 />
+          <Trash2 aria-hidden slot="icon-start" />
+          Delete selected layer
         </Button>
-      </div>
+      </Layers>
+      <Menu for={layersId} invocation="context" label="Layer actions">
+        <MenuItem
+          disabled={!contextLayer}
+          onClick={() => {
+            if (contextLayer) {
+              selectEffectLayer(contextLayer.id);
+              // After the menu returns focus to the stack, so the rename field keeps it.
+              window.setTimeout(
+                () => void layersRef.current?.renameLayer(contextLayer.id),
+                0,
+              );
+            }
+          }}
+        >
+          Rename
+        </MenuItem>
+        <MenuItem
+          disabled={!contextLayer}
+          onClick={() =>
+            contextLayer && toggleEffectLayerEnabled(contextLayer.id)
+          }
+        >
+          {contextLayer?.enabled === false ? "Enable" : "Disable"}
+        </MenuItem>
+        <MenuItem
+          disabled={!contextLayer}
+          onClick={() =>
+            contextLayer &&
+            setEffectLayerLocked(contextLayer.id, !contextLayer.locked)
+          }
+        >
+          {contextLayer?.locked ? "Unlock" : "Lock"}
+        </MenuItem>
+        <Separator />
+        <MenuItem
+          disabled={!contextLayer || !canDeleteLayer}
+          onClick={() => contextLayer && deleteEffectLayer(contextLayer.id)}
+          variant="destructive"
+        >
+          Delete
+        </MenuItem>
+      </Menu>
     </Widget>
   );
 }

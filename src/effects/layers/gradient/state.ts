@@ -9,9 +9,11 @@ export type GradientState = {
   stops: GradientStop[];
 };
 
+// Rotation 0 runs the stops from straight down (0) through the horizon (50) to the zenith (100):
+// a pale horizon blue that deepens toward the zenith, held flat below the horizon.
 const defaultGradientStops: GradientStop[] = [
-  { id: "start", color: "#00ff00", location: 0, midpoint: 50, opacity: 100 },
-  { id: "end", color: "#00ff00", location: 100, midpoint: 50, opacity: 100 },
+  { id: "start", color: "#8cc4f2", location: 50, midpoint: 50, opacity: 100 },
+  { id: "end", color: "#1450a8", location: 100, midpoint: 50, opacity: 100 },
 ];
 
 export function createDefaultGradientState(): GradientState {

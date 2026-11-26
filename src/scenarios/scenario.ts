@@ -30,6 +30,9 @@ export type ScenarioInstance<TParams = unknown> = {
   // Presence opts the scenario into a requestAnimationFrame loop. Omitting it keeps the viewport
   // on-demand, which is what terrain wants.
   animate?: (deltaSeconds: number) => void;
+  // True once the scenario shows its current params in full (no generation or bake pending), for
+  // tools that render stills (catalog previews). Omitted means always settled.
+  isSettled?: () => boolean;
   dispose: () => void;
 };
 

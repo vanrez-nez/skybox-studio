@@ -197,7 +197,6 @@ export function AppMenu() {
   );
   // Result of the last Load or catalog preset export, announced beside the menu bar.
   const [fileStatus, setFileStatus] = useState<string | null>(null);
-  const isPreviewActive = useWorkspaceStore((state) => state.activeView === "preview");
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const applyEffectLayerModifierRef = useRef(applyEffectLayerModifier);
   const beginHistoryTransactionRef = useRef(beginHistoryTransaction);
@@ -520,9 +519,9 @@ export function AppMenu() {
     }
   }
 
-  async function exportPreset() {
+  function exportPreset() {
     try {
-      await exportCatalogPreset();
+      exportCatalogPreset();
       setFileStatus("Exported catalog preset");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -622,10 +621,9 @@ export function AppMenu() {
             Export
           </Button>
           {renderCommandItems(fileExportItems)}
-          {/* Development only: authoring presets for the bundled catalog (src/catalog). The still
-              is taken from Preview, so the item waits for it. */}
+          {/* Development only: authoring presets for the bundled catalog (src/catalog). */}
           {import.meta.env.DEV ? (
-            <MenuItem disabled={!isPreviewActive} onClick={() => void exportPreset()}>
+            <MenuItem onClick={exportPreset}>
               <span>Catalog Preset</span>
             </MenuItem>
           ) : null}

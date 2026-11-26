@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 import appPkg from "./package.json" with { type: "json" };
 import runtimePkg from "./src/runtime/package.json" with { type: "json" };
+import { catalogCapturePlugin } from "./scripts/vite-catalog-capture";
 
 const SPLASH_ASSET = "assets/splash.webp";
 
@@ -76,7 +77,7 @@ export default defineConfig(({ command }) => ({
     // Only a real build gets a commit hash (representative of the released code); dev shows "dev".
     __COMMIT_HASH__: JSON.stringify(command === "build" ? gitCommitHash() : "dev"),
   },
-  plugins: [react(), tailwindcss(), loadManifestPlugin()],
+  plugins: [react(), tailwindcss(), loadManifestPlugin(), catalogCapturePlugin()],
   resolve: {
     alias: {
       // More specific alias first: the editor imports the runtime's source directly

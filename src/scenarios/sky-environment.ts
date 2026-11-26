@@ -138,6 +138,8 @@ export class SkyEnvironment {
   #target: { dispose: () => void } | null = null;
   #prefiltered: THREE.Texture | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  // Bakes started and not yet finished (a newer request can start before an older one ends).
+  #inFlight = 0;
   #disposed = false;
   #generation = 0;
   #onChange: (environment: THREE.Texture | null, summary: SkySummary | null) => void;
@@ -154,6 +156,11 @@ export class SkyEnvironment {
 
   get available(): boolean {
     return this.#skyboxService !== null;
+  }
+
+  /** True when no rebake is waiting or running: the last requested sky is the one applied. */
+  get settled(): boolean {
+    return this.#timer === null && this.#inFlight === 0;
   }
 
   // Debounced so dragging a gradient stop doesn't queue a bake per frame.
@@ -182,6 +189,8 @@ export class SkyEnvironment {
     if (this.#disposed || !this.#skyboxService) {
       return;
     }
+
+    this.#inFlight += 1;
 
     try {
       // Starfield layers are procedural at render time; the composition bake samples them as plain
@@ -248,6 +257,8 @@ export class SkyEnvironment {
       // Never let a bake failure take the viewport down — the scenario just stays lit by the
       // explicit sun/ambient.
       console.warn("[scenario] Sky environment bake failed:", error);
+    } finally {
+      this.#inFlight -= 1;
     }
   }
 

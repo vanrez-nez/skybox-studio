@@ -44,6 +44,11 @@ export class TerrainWorkerQueue {
     this.#worker.onmessage = (event) => this.#handleResponse(event.data);
   }
 
+  /** True when no generation is running or waiting to be dispatched. */
+  get idle(): boolean {
+    return !this.#active && this.#pending === null;
+  }
+
   request(
     params: TerrainSamplingParams,
     resolution: number,

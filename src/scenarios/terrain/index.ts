@@ -351,6 +351,8 @@ export const terrainScenarioAddon: ScenarioAddon<TerrainParams> = {
 
     return {
       root,
+      // Settled once the latest landform is generated and its surface baked onto the mesh.
+      isSettled: () => queue.idle && currentSurfaces !== null && materialReady && mesh.visible,
       setEnvironment: (environment) => sea.setEnvironment(environment),
       update: (value) => {
         const next = resolveTerrainParams(value);

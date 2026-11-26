@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist -b site --dotfiles",
-    "test:blend": "vitest run src/effects/blend-modes.test.ts"
+    "test:blend": "vitest run src/effects/blend-modes.test.ts",
+    "catalog:previews": "node scripts/capture-catalog-previews.mjs"
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^1.1.0",

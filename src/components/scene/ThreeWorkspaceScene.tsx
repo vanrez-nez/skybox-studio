@@ -10,7 +10,7 @@ import { float, positionLocal, smoothstep } from "three/tsl";
 
 import { useWorkspaceStore } from "@/store/app";
 import { getImageAsset } from "@/lib/image-assets";
-import { registerViewportCapture } from "@/lib/viewport-capture";
+import { catalogPreviewCamera, registerPreviewCaptureHost } from "@/catalog/preview-capture";
 import { configureSkyboxImageTexture } from "@/lib/skybox-image-textures";
 import type {
   CameraRotationMode,
@@ -513,47 +513,6 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
 
     renderRef.current = render;
 
-    // A still of the current view at an exact size (catalog preset previews). The viewport's
-    // horizontal field of view is kept and the frame is cropped vertically to the requested ratio,
-    // so the still shows the same span of horizon the viewport does.
-    const unregisterViewportCapture = registerViewportCapture(async (width, height) => {
-      if (!rendererReady || disposed) {
-        throw new Error("The viewport is not ready to capture.");
-      }
-
-      const still = camera.clone();
-      const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect;
-      const aspect = width / height;
-
-      still.aspect = aspect;
-      still.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfWidth / aspect));
-      still.updateProjectionMatrix();
-      still.updateMatrixWorld();
-
-      // Float target: the scene's linear output, encoded to sRGB below exactly as the canvas output
-      // would be (the renderer applies no tone mapping).
-      const target = new THREE.RenderTarget(width, height, { type: THREE.FloatType });
-
-      try {
-        applySkyboxRenderFlags();
-        renderer.setRenderTarget(target);
-        renderer.render(scene, still);
-        renderer.setRenderTarget(null);
-
-        const pixels = (await renderer.readRenderTargetPixelsAsync(
-          target,
-          0,
-          0,
-          width,
-          height
-        )) as Float32Array;
-
-        return await encodeLinearPixels(pixels, width, height);
-      } finally {
-        target.dispose();
-        render();
-      }
-    });
     // TEMP-GPU-PROFILE: measurement harness for the sun shader optimization. Dev only; removed after.
     if (import.meta.env.DEV) {
       const hooks = window as unknown as Record<string, unknown>;
@@ -784,6 +743,53 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
       scenarioInstance.setEnvironment?.(latestEnvironment);
       syncAnimation();
     };
+
+    // Catalog preview stills (src/catalog/preview-capture.ts): rendered off-screen with the catalog
+    // framing rather than the viewport's, once the preview has finished building.
+    const unregisterPreviewCapture = registerPreviewCaptureHost({
+      capture: async (width, height) => {
+        if (!rendererReady || disposed || !previewActive) {
+          throw new Error("The preview scene is not ready to capture.");
+        }
+
+        const still = catalogPreviewCamera(
+          camera.position,
+          width / height,
+          lightFromSky(buildSkyboxManifest())?.direction ?? null,
+          camera.near,
+          camera.far
+        );
+        // Float target: the scene's linear output, encoded to sRGB below exactly as the canvas
+        // output would be (the renderer applies no tone mapping).
+        const target = new THREE.RenderTarget(width, height, { type: THREE.FloatType });
+
+        try {
+          applySkyboxRenderFlags();
+          renderer.setRenderTarget(target);
+          renderer.render(scene, still);
+          renderer.setRenderTarget(null);
+
+          const pixels = (await renderer.readRenderTargetPixelsAsync(
+            target,
+            0,
+            0,
+            width,
+            height
+          )) as Float32Array;
+
+          return await encodeLinearPixels(pixels, width, height);
+        } finally {
+          target.dispose();
+          render();
+        }
+      },
+      isSettled: () =>
+        rendererReady &&
+        !disposed &&
+        previewActive &&
+        skyEnvironment.settled &&
+        (scenarioInstance?.isSettled?.() ?? true),
+    });
 
     setPreviewActiveRef.current = (active) => {
       if (previewActive === active) {
@@ -1917,7 +1923,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     return () => {
       disposed = true;
       renderRef.current = null;
-      unregisterViewportCapture();
+      unregisterPreviewCapture();
       setPreviewActiveRef.current = null;
       setScenarioRef.current = null;
       setScenarioParamsRef.current = null;

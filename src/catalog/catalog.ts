@@ -7,9 +7,10 @@ import { isSkyboxDocument, type SkyboxDocument } from "@/effects/skybox-document
 //   document.skybox.json  the skybox document
 //   preview.webp          a 21:8 still of the preset in Preview
 //
-// In development, File ▸ Export ▸ Catalog Preset writes all three for the current document as a zip
-// to unpack into a new folder here. Presets should use procedural layers only: image layers keep
-// their pixels in this browser's storage, not in the document.
+// In development, File ▸ Export ▸ Catalog Preset writes the first two for the current document as a
+// zip to unpack into a new folder here; `npm run catalog:previews` (re)renders every preview with
+// the same framing. Presets should use procedural layers only: image layers keep their pixels in
+// this browser's storage, not in the document.
 
 export type CatalogPresetMeta = {
   title: string;
@@ -24,9 +25,6 @@ export type CatalogPreset = CatalogPresetMeta & {
   /** URL of the 21:8 preview still, when the folder has one. */
   previewUrl?: string;
 };
-
-/** Size of a preview still: 21:8, wide enough for a high-density dialog row. */
-export const CATALOG_PREVIEW_SIZE = { height: 512, width: 1344 } as const;
 
 const metas = import.meta.glob<CatalogPresetMeta>("./presets/*/preset.json", {
   eager: true,

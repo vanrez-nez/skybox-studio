@@ -12,12 +12,8 @@ import {
   Stack,
 } from "@tweakpad/ui/react";
 
-import {
-  CATALOG_PREVIEW_SIZE,
-  listCatalogPresets,
-  loadCatalogDocument,
-  type CatalogPreset,
-} from "@/catalog/catalog";
+import { listCatalogPresets, loadCatalogDocument, type CatalogPreset } from "@/catalog/catalog";
+import { CATALOG_PREVIEW_SIZE } from "@/catalog/preview-capture";
 import { importDocumentFromFile } from "@/store/document-actions";
 
 type CatalogDialogProps = {

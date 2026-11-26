@@ -61,6 +61,12 @@ tp-accordion-item::part(accordion-content-body) {
   align-self: start;
 }
 
+/* The app menubar sits on the title bar without the library's surface edge. Transparent rather
+   than removed, so the bar keeps the library's size and padding (which subtract the edge width). */
+tp-menubar::part(menubar) {
+  border-color: transparent;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

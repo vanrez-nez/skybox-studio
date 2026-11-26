@@ -1,0 +1,490 @@
+{
+  "version": 2,
+  "metadata": {
+    "title": "Terrain Grass"
+  },
+  "nodes": [
+    {
+      "id": "warp",
+      "type": "tileable-warp",
+      "params": {
+        "amount": 0.15,
+        "scale": 4
+      },
+      "enabled": true,
+      "position": {
+        "x": -260,
+        "y": 0
+      }
+    },
+    {
+      "id": "tufts",
+      "label": "tufts",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "worley",
+        "scale": 28,
+        "octaves": 3,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "512"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "speckle",
+      "label": "blade speckle",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "value",
+        "scale": 128,
+        "octaves": 2,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 0.6,
+        "tileSize": "256"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 220
+      }
+    },
+    {
+      "id": "patch",
+      "label": "growth patches",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 4,
+        "octaves": 5,
+        "gain": 0.55,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 440
+      }
+    },
+    {
+      "id": "tuftW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "speckleW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.3,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 220
+      }
+    },
+    {
+      "id": "patchW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.2,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 440
+      }
+    },
+    {
+      "id": "sum1",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 100
+      }
+    },
+    {
+      "id": "height",
+      "label": "master height",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 220
+      }
+    },
+    {
+      "id": "nfh",
+      "type": "normal-from-height",
+      "params": {
+        "strength": 0.35
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "ao",
+      "type": "levels",
+      "params": {
+        "min": 0.45,
+        "max": 1,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 160
+      }
+    },
+    {
+      "id": "rough",
+      "type": "levels",
+      "params": {
+        "min": 0.82,
+        "max": 0.97,
+        "invert": true
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 320
+      }
+    },
+    {
+      "id": "rampPatch",
+      "label": "two greens",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#34501d",
+        "colorB": "#71893a",
+        "low": 0.25,
+        "high": 0.8
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 480
+      }
+    },
+    {
+      "id": "dry",
+      "label": "dry grass",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 2,
+        "octaves": 4,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 640
+      }
+    },
+    {
+      "id": "dryMask",
+      "type": "math",
+      "params": {
+        "op": "power",
+        "factor": 2.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 640
+      }
+    },
+    {
+      "id": "straw",
+      "type": "constant-color",
+      "params": {
+        "color": "#8f8a4e"
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 780
+      }
+    },
+    {
+      "id": "mixDry",
+      "type": "blend",
+      "params": {
+        "mode": "mix",
+        "opacity": 0.45
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 560
+      }
+    },
+    {
+      "id": "rampShade",
+      "label": "blade shadow",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#2a3418",
+        "colorB": "#ffffff",
+        "low": 0.15,
+        "high": 0.75
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 780
+      }
+    },
+    {
+      "id": "color",
+      "type": "blend",
+      "params": {
+        "mode": "multiply",
+        "opacity": 0.75
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 640
+      }
+    },
+    {
+      "id": "pr",
+      "type": "shader-material",
+      "params": {
+        "materialType": "standard",
+        "metallic": 0,
+        "roughness": 0.9
+      },
+      "enabled": true,
+      "position": {
+        "x": 1820,
+        "y": 300
+      }
+    },
+    {
+      "id": "out",
+      "type": "material-output",
+      "params": {
+        "outputResolution": "1024"
+      },
+      "enabled": true,
+      "position": {
+        "x": 2080,
+        "y": 300
+      }
+    },
+    {
+      "id": "dryMaskClamp",
+      "type": "clamp",
+      "params": {
+        "mode": "minmax",
+        "min": 0,
+        "max": 1
+      },
+      "enabled": true,
+      "position": {
+        "x": 910,
+        "y": 700
+      }
+    }
+  ],
+  "edges": [
+    {
+      "fromNode": "warp",
+      "fromOutput": "coord",
+      "toNode": "tufts",
+      "toInput": "coord"
+    },
+    {
+      "fromNode": "tufts",
+      "fromOutput": "field",
+      "toNode": "tuftW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "speckle",
+      "fromOutput": "field",
+      "toNode": "speckleW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "patch",
+      "fromOutput": "field",
+      "toNode": "patchW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "tuftW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "speckleW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "sum1",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "patchW",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "nfh",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "ao",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rough",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "patch",
+      "fromOutput": "field",
+      "toNode": "rampPatch",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "dry",
+      "fromOutput": "field",
+      "toNode": "dryMaskClamp",
+      "toInput": "value"
+    },
+    {
+      "fromNode": "rampPatch",
+      "fromOutput": "color",
+      "toNode": "mixDry",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "straw",
+      "fromOutput": "color",
+      "toNode": "mixDry",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "dryMask",
+      "fromOutput": "field",
+      "toNode": "mixDry",
+      "toInput": "mask"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rampShade",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "mixDry",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "rampShade",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "color",
+      "fromOutput": "color",
+      "toNode": "pr",
+      "toInput": "baseColor"
+    },
+    {
+      "fromNode": "nfh",
+      "fromOutput": "normal",
+      "toNode": "pr",
+      "toInput": "normal"
+    },
+    {
+      "fromNode": "ao",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "ambientOcclusion"
+    },
+    {
+      "fromNode": "rough",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "roughness"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "pr",
+      "fromOutput": "bsdf",
+      "toNode": "out",
+      "toInput": "surface"
+    },
+    {
+      "fromNode": "dryMaskClamp",
+      "fromOutput": "field",
+      "toNode": "dryMask",
+      "toInput": "a"
+    }
+  ]
+}

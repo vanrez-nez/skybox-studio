@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   generateTerrainMaps,
+  ISLAND_FLOOR_HEIGHT,
+  islandHeight,
+  islandMask,
   noised,
   pickTerrainSamplingParams,
   sampleTerrainPoint,
@@ -113,5 +116,48 @@ describe("terrain parameter migration", () => {
 
     expect(resolved.reliefHeight).toBe(defaults.reliefHeight);
     expect(resolved.seed).toBe(defaults.seed);
+  });
+});
+
+describe("island shaping", () => {
+  it("keeps the centre as land and sinks the map's rim to the sea floor", () => {
+    // The whole border is sea, not just the corners.
+    for (let t = 0; t <= 1; t += 0.125) {
+      expect(islandMask(t, 0, 1337)).toBe(0);
+      expect(islandMask(0, t, 1337)).toBe(0);
+    }
+
+    expect(islandMask(0.5, 0.5, 1337)).toBe(1);
+
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      expect(islandMask(u, v, 1337)).toBe(0);
+      expect(islandHeight(0.5, u, v, 1337)).toBe(ISLAND_FLOOR_HEIGHT);
+    }
+
+    expect(islandHeight(0.47, 0.5, 0.5, 1337)).toBe(0.47);
+  });
+
+  it("leaves most of the map as land", () => {
+    let land = 0;
+
+    for (let row = 0; row < 32; row += 1) {
+      for (let column = 0; column < 32; column += 1) {
+        land += islandMask((column + 0.5) / 32, (row + 0.5) / 32, 1337) > 0.5 ? 1 : 0;
+      }
+    }
+
+    expect(land / 1024).toBeGreaterThan(0.45);
+  });
+
+  it("winds the coastline with the seed instead of tracing a circle", () => {
+    // Same distance from the centre in different directions: the coast noise moves the mask.
+    const around = Array.from({ length: 16 }, (_, index) => {
+      const angle = (index / 16) * Math.PI * 2;
+
+      return islandMask(0.5 + Math.cos(angle) * 0.4, 0.5 + Math.sin(angle) * 0.4, 1337);
+    });
+
+    expect(Math.max(...around) - Math.min(...around)).toBeGreaterThan(0.2);
+    expect(islandMask(0.9, 0.5, 1337)).not.toBe(islandMask(0.9, 0.5, 42));
   });
 });

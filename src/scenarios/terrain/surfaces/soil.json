@@ -1,0 +1,441 @@
+{
+  "version": 2,
+  "metadata": {
+    "title": "Terrain Soil"
+  },
+  "nodes": [
+    {
+      "id": "base",
+      "label": "compacted earth",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 6,
+        "octaves": 5,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "warp",
+      "type": "tileable-warp",
+      "params": {
+        "amount": 0.1,
+        "scale": 4
+      },
+      "enabled": true,
+      "position": {
+        "x": -260,
+        "y": 220
+      }
+    },
+    {
+      "id": "pebbles",
+      "label": "pebble cells",
+      "type": "voronoi",
+      "params": {
+        "scale": 26,
+        "randomness": 1,
+        "feature": "f1"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 220
+      }
+    },
+    {
+      "id": "pebbleMask",
+      "type": "levels",
+      "params": {
+        "min": 0,
+        "max": 1,
+        "invert": true
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 220
+      }
+    },
+    {
+      "id": "pebblePow",
+      "label": "pebble domes",
+      "type": "math",
+      "params": {
+        "op": "power",
+        "factor": 4,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 220
+      }
+    },
+    {
+      "id": "grit",
+      "label": "grit",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "value",
+        "scale": 96,
+        "octaves": 3,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 0.8,
+        "tileSize": "256"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 440
+      }
+    },
+    {
+      "id": "baseW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "pebbleW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.35,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 220
+      }
+    },
+    {
+      "id": "gritW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.15,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 440
+      }
+    },
+    {
+      "id": "sum1",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 100
+      }
+    },
+    {
+      "id": "height",
+      "label": "master height",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 200
+      }
+    },
+    {
+      "id": "nfh",
+      "type": "normal-from-height",
+      "params": {
+        "strength": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 0
+      }
+    },
+    {
+      "id": "ao",
+      "type": "levels",
+      "params": {
+        "min": 0.5,
+        "max": 1,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 160
+      }
+    },
+    {
+      "id": "rough",
+      "type": "levels",
+      "params": {
+        "min": 0.82,
+        "max": 0.97,
+        "invert": true
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 320
+      }
+    },
+    {
+      "id": "rampEarth",
+      "label": "earth tone",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#3f3024",
+        "colorB": "#7a624a",
+        "low": 0.2,
+        "high": 0.8
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 480
+      }
+    },
+    {
+      "id": "stone",
+      "type": "constant-color",
+      "params": {
+        "color": "#7c766d"
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 620
+      }
+    },
+    {
+      "id": "color",
+      "type": "blend",
+      "params": {
+        "mode": "mix",
+        "opacity": 0.85
+      },
+      "enabled": true,
+      "position": {
+        "x": 1820,
+        "y": 540
+      }
+    },
+    {
+      "id": "pr",
+      "type": "shader-material",
+      "params": {
+        "materialType": "standard",
+        "metallic": 0,
+        "roughness": 0.9
+      },
+      "enabled": true,
+      "position": {
+        "x": 2080,
+        "y": 260
+      }
+    },
+    {
+      "id": "out",
+      "type": "material-output",
+      "params": {
+        "outputResolution": "1024"
+      },
+      "enabled": true,
+      "position": {
+        "x": 2340,
+        "y": 260
+      }
+    },
+    {
+      "id": "pebblePowClamp",
+      "type": "clamp",
+      "params": {
+        "mode": "minmax",
+        "min": 0,
+        "max": 1
+      },
+      "enabled": true,
+      "position": {
+        "x": 390,
+        "y": 280
+      }
+    }
+  ],
+  "edges": [
+    {
+      "fromNode": "warp",
+      "fromOutput": "coord",
+      "toNode": "pebbles",
+      "toInput": "coord"
+    },
+    {
+      "fromNode": "pebbles",
+      "fromOutput": "distance",
+      "toNode": "pebbleMask",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "pebbleMask",
+      "fromOutput": "field",
+      "toNode": "pebblePowClamp",
+      "toInput": "value"
+    },
+    {
+      "fromNode": "pebblePow",
+      "fromOutput": "field",
+      "toNode": "pebbleW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "base",
+      "fromOutput": "field",
+      "toNode": "baseW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "grit",
+      "fromOutput": "field",
+      "toNode": "gritW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "baseW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "pebbleW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "sum1",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "gritW",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "nfh",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "ao",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rough",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "base",
+      "fromOutput": "field",
+      "toNode": "rampEarth",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "rampEarth",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "stone",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "pebblePow",
+      "fromOutput": "field",
+      "toNode": "color",
+      "toInput": "mask"
+    },
+    {
+      "fromNode": "color",
+      "fromOutput": "color",
+      "toNode": "pr",
+      "toInput": "baseColor"
+    },
+    {
+      "fromNode": "nfh",
+      "fromOutput": "normal",
+      "toNode": "pr",
+      "toInput": "normal"
+    },
+    {
+      "fromNode": "ao",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "ambientOcclusion"
+    },
+    {
+      "fromNode": "rough",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "roughness"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "pr",
+      "fromOutput": "bsdf",
+      "toNode": "out",
+      "toInput": "surface"
+    },
+    {
+      "fromNode": "pebblePowClamp",
+      "fromOutput": "field",
+      "toNode": "pebblePow",
+      "toInput": "a"
+    }
+  ]
+}

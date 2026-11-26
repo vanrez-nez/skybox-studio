@@ -1,0 +1,545 @@
+{
+  "version": 2,
+  "metadata": {
+    "title": "Terrain Rock"
+  },
+  "nodes": [
+    {
+      "id": "forms",
+      "label": "broad forms",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "preset": "stone-analytic",
+        "scale": 3,
+        "octaves": 6,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "streaks",
+      "label": "erosion streaks",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "preset": "erosion",
+        "scale": 4,
+        "octaves": 6,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 220
+      }
+    },
+    {
+      "id": "facets",
+      "label": "fracture facets",
+      "type": "voronoi",
+      "params": {
+        "scale": 9,
+        "randomness": 1,
+        "feature": "f1"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 440
+      }
+    },
+    {
+      "id": "grain",
+      "label": "fine grain",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 48,
+        "octaves": 4,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "256"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 660
+      }
+    },
+    {
+      "id": "formsW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.55,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "streakW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.32,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 220
+      }
+    },
+    {
+      "id": "facetW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.08,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 440
+      }
+    },
+    {
+      "id": "grainW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.05,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 660
+      }
+    },
+    {
+      "id": "sumA",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 100
+      }
+    },
+    {
+      "id": "sumB",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 540
+      }
+    },
+    {
+      "id": "height",
+      "label": "master height",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 320
+      }
+    },
+    {
+      "id": "nfh",
+      "type": "normal-from-height",
+      "params": {
+        "strength": 0.2
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "ao",
+      "label": "cavities",
+      "type": "levels",
+      "params": {
+        "min": 0.5,
+        "max": 1,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 160
+      }
+    },
+    {
+      "id": "rough",
+      "type": "levels",
+      "params": {
+        "min": 0.74,
+        "max": 0.94,
+        "invert": true
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 320
+      }
+    },
+    {
+      "id": "rampRock",
+      "label": "rock tone",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#57514a",
+        "colorB": "#8c857a",
+        "low": 0.25,
+        "high": 0.8
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 480
+      }
+    },
+    {
+      "id": "lichen",
+      "label": "lichen field",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "simplex",
+        "scale": 5,
+        "octaves": 5,
+        "gain": 0.55,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 760
+      }
+    },
+    {
+      "id": "lichenClamp",
+      "type": "clamp",
+      "params": {
+        "mode": "minmax",
+        "min": 0,
+        "max": 1
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 760
+      }
+    },
+    {
+      "id": "lichenMask",
+      "type": "math",
+      "params": {
+        "op": "power",
+        "factor": 3,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 760
+      }
+    },
+    {
+      "id": "rampLichen",
+      "label": "lichen tint",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#6a6a4e",
+        "colorB": "#8d7e57",
+        "low": 0.2,
+        "high": 0.8
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 900
+      }
+    },
+    {
+      "id": "mixLichen",
+      "type": "blend",
+      "params": {
+        "mode": "mix",
+        "opacity": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 600
+      }
+    },
+    {
+      "id": "rampStreak",
+      "label": "runoff staining",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#5c564f",
+        "colorB": "#ffffff",
+        "low": 0.2,
+        "high": 0.75
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 1040
+      }
+    },
+    {
+      "id": "color",
+      "type": "blend",
+      "params": {
+        "mode": "multiply",
+        "opacity": 0.55
+      },
+      "enabled": true,
+      "position": {
+        "x": 1820,
+        "y": 760
+      }
+    },
+    {
+      "id": "pr",
+      "type": "shader-material",
+      "params": {
+        "materialType": "standard",
+        "metallic": 0,
+        "roughness": 0.9
+      },
+      "enabled": true,
+      "position": {
+        "x": 2080,
+        "y": 320
+      }
+    },
+    {
+      "id": "out",
+      "type": "material-output",
+      "params": {
+        "outputResolution": "1024"
+      },
+      "enabled": true,
+      "position": {
+        "x": 2340,
+        "y": 320
+      }
+    }
+  ],
+  "edges": [
+    {
+      "fromNode": "forms",
+      "fromOutput": "field",
+      "toNode": "formsW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "streaks",
+      "fromOutput": "field",
+      "toNode": "streakW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "facets",
+      "fromOutput": "distance",
+      "toNode": "facetW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "grain",
+      "fromOutput": "field",
+      "toNode": "grainW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "formsW",
+      "fromOutput": "field",
+      "toNode": "sumA",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "streakW",
+      "fromOutput": "field",
+      "toNode": "sumA",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "facetW",
+      "fromOutput": "field",
+      "toNode": "sumB",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "grainW",
+      "fromOutput": "field",
+      "toNode": "sumB",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "sumA",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "sumB",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "nfh",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "ao",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rough",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rampRock",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "lichen",
+      "fromOutput": "field",
+      "toNode": "lichenClamp",
+      "toInput": "value"
+    },
+    {
+      "fromNode": "lichenClamp",
+      "fromOutput": "field",
+      "toNode": "lichenMask",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "lichen",
+      "fromOutput": "field",
+      "toNode": "rampLichen",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "rampRock",
+      "fromOutput": "color",
+      "toNode": "mixLichen",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "rampLichen",
+      "fromOutput": "color",
+      "toNode": "mixLichen",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "lichenMask",
+      "fromOutput": "field",
+      "toNode": "mixLichen",
+      "toInput": "mask"
+    },
+    {
+      "fromNode": "streaks",
+      "fromOutput": "field",
+      "toNode": "rampStreak",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "mixLichen",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "rampStreak",
+      "fromOutput": "color",
+      "toNode": "color",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "color",
+      "fromOutput": "color",
+      "toNode": "pr",
+      "toInput": "baseColor"
+    },
+    {
+      "fromNode": "nfh",
+      "fromOutput": "normal",
+      "toNode": "pr",
+      "toInput": "normal"
+    },
+    {
+      "fromNode": "ao",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "ambientOcclusion"
+    },
+    {
+      "fromNode": "rough",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "roughness"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "pr",
+      "fromOutput": "bsdf",
+      "toNode": "out",
+      "toInput": "surface"
+    }
+  ]
+}

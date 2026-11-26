@@ -1,0 +1,342 @@
+{
+  "version": 2,
+  "metadata": {
+    "title": "Terrain Sand"
+  },
+  "nodes": [
+    {
+      "id": "warp",
+      "type": "tileable-warp",
+      "params": {
+        "amount": 0.18,
+        "scale": 3
+      },
+      "enabled": true,
+      "position": {
+        "x": -260,
+        "y": 0
+      }
+    },
+    {
+      "id": "ripples",
+      "label": "wind ripples",
+      "type": "wave",
+      "params": {
+        "scale": 8,
+        "waveType": "bands",
+        "direction": "x",
+        "profile": "saw",
+        "distortion": 2,
+        "detail": 2,
+        "detailScale": 1.5,
+        "detailRoughness": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "dunes",
+      "label": "low dunes",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 3,
+        "octaves": 4,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 220
+      }
+    },
+    {
+      "id": "grain",
+      "label": "sand grain",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "value",
+        "scale": 128,
+        "octaves": 2,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 0.7,
+        "tileSize": "256"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 440
+      }
+    },
+    {
+      "id": "rippleW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.12,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "duneW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.45,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 220
+      }
+    },
+    {
+      "id": "grainW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.2,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 440
+      }
+    },
+    {
+      "id": "sum1",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 100
+      }
+    },
+    {
+      "id": "height",
+      "label": "master height",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 200
+      }
+    },
+    {
+      "id": "nfh",
+      "type": "normal-from-height",
+      "params": {
+        "strength": 0.25
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "ao",
+      "type": "levels",
+      "params": {
+        "min": 0.7,
+        "max": 1,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 160
+      }
+    },
+    {
+      "id": "rough",
+      "type": "levels",
+      "params": {
+        "min": 0.85,
+        "max": 0.95,
+        "invert": true
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 320
+      }
+    },
+    {
+      "id": "rampSand",
+      "label": "sand tone",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#a08a66",
+        "colorB": "#d6c49c",
+        "low": 0.15,
+        "high": 0.85
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 480
+      }
+    },
+    {
+      "id": "pr",
+      "type": "shader-material",
+      "params": {
+        "materialType": "standard",
+        "metallic": 0,
+        "roughness": 0.9
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 260
+      }
+    },
+    {
+      "id": "out",
+      "type": "material-output",
+      "params": {
+        "outputResolution": "1024"
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 260
+      }
+    }
+  ],
+  "edges": [
+    {
+      "fromNode": "warp",
+      "fromOutput": "coord",
+      "toNode": "ripples",
+      "toInput": "coord"
+    },
+    {
+      "fromNode": "ripples",
+      "fromOutput": "field",
+      "toNode": "rippleW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "dunes",
+      "fromOutput": "field",
+      "toNode": "duneW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "grain",
+      "fromOutput": "field",
+      "toNode": "grainW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "rippleW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "duneW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "sum1",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "grainW",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "nfh",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "ao",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rough",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rampSand",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "rampSand",
+      "fromOutput": "color",
+      "toNode": "pr",
+      "toInput": "baseColor"
+    },
+    {
+      "fromNode": "nfh",
+      "fromOutput": "normal",
+      "toNode": "pr",
+      "toInput": "normal"
+    },
+    {
+      "fromNode": "ao",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "ambientOcclusion"
+    },
+    {
+      "fromNode": "rough",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "roughness"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "pr",
+      "fromOutput": "bsdf",
+      "toNode": "out",
+      "toInput": "surface"
+    }
+  ]
+}

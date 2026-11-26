@@ -12,8 +12,16 @@ export type TerrainParams = {
   reliefHeight: number;
   ridgeRounding: number;
   roughness: number;
+  /**
+   * Height of the sea around the island, 0..1 from the sea floor (ISLAND_FLOOR_HEIGHT) to the
+   * highest generated terrain (SEA_LEVEL_TOP). Only moves the water: it does not resample terrain.
+   */
+  seaLevel: number;
   seed: number;
 };
+
+/** Normalized height that `seaLevel = 1` reaches: just above the highest generated terrain. */
+export const SEA_LEVEL_TOP = 0.54;
 
 export function createDefaultTerrainParams(): TerrainParams {
   return {
@@ -37,6 +45,9 @@ export function createDefaultTerrainParams(): TerrainParams {
     reliefHeight: 2400,
     ridgeRounding: 0.1,
     roughness: 1,
+    // Floods only the deepest valleys, so the island stays mostly land; raise it for inlets and
+    // lakes.
+    seaLevel: 0.15,
     seed: 1337,
   };
 }
@@ -55,6 +66,7 @@ const TERRAIN_PARAM_KEYS = [
   "reliefHeight",
   "ridgeRounding",
   "roughness",
+  "seaLevel",
   "seed",
 ] as const;
 

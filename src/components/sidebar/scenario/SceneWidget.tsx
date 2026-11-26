@@ -43,7 +43,7 @@ export function SceneWidget() {
             <Field
               description={
                 linkedReference
-                  ? `Direction and colour follow ${linkedReference.name}.`
+                  ? `Direction and colour follow ${linkedReference.name}; strength follows the sky's brightness.`
                   : undefined
               }
             >
@@ -103,20 +103,32 @@ export function SceneWidget() {
         </Section>
 
         <Section title="Ambient" value="ambient">
-          <ColorField
-            label="Sky"
-            onChange={(skyColor) =>
-              updateSceneParams({ ambient: { ...ambient, skyColor } })
+          <ToggleField
+            checked={ambient.matchSky}
+            onCheckedChange={(matchSky) =>
+              updateSceneParams({ ambient: { ...ambient, matchSky } })
             }
-            value={ambient.skyColor}
-          />
-          <ColorField
-            label="Ground"
-            onChange={(groundColor) =>
-              updateSceneParams({ ambient: { ...ambient, groundColor } })
-            }
-            value={ambient.groundColor}
-          />
+          >
+            Match sky
+          </ToggleField>
+          {ambient.matchSky ? null : (
+            <>
+              <ColorField
+                label="Sky"
+                onChange={(skyColor) =>
+                  updateSceneParams({ ambient: { ...ambient, skyColor } })
+                }
+                value={ambient.skyColor}
+              />
+              <ColorField
+                label="Ground"
+                onChange={(groundColor) =>
+                  updateSceneParams({ ambient: { ...ambient, groundColor } })
+                }
+                value={ambient.groundColor}
+              />
+            </>
+          )}
           <SliderField
             label="Intensity"
             max={4}
@@ -150,11 +162,23 @@ export function SceneWidget() {
           >
             Enabled
           </ToggleField>
-          <ColorField
-            label="Colour"
-            onChange={(color) => updateSceneParams({ fog: { ...fog, color } })}
-            value={fog.color}
-          />
+          <ToggleField
+            checked={fog.matchSky}
+            onCheckedChange={(matchSky) =>
+              updateSceneParams({ fog: { ...fog, matchSky } })
+            }
+          >
+            Match sky
+          </ToggleField>
+          {fog.matchSky ? null : (
+            <ColorField
+              label="Colour"
+              onChange={(color) =>
+                updateSceneParams({ fog: { ...fog, color } })
+              }
+              value={fog.color}
+            />
+          )}
           <SliderField
             format={units}
             label="Near"

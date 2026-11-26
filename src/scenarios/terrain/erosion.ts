@@ -459,6 +459,52 @@ export function sampleTerrainPoint(
   };
 }
 
+/**
+ * Normalized height the island sinks to past its coast: below the lowest generated terrain
+ * (~0.41), so the sea covers everything outside the coastline.
+ */
+export const ISLAND_FLOOR_HEIGHT = 0.4;
+// Coast falloff, as a fraction of the half-extent from the centre: full land inside, sea floor
+// outside. The coast noise moves the radius by up to ±COAST_WARP of itself, so the shoreline
+// winds into bays and headlands instead of tracing a circle. Most of the map is land; the sea
+// takes the rim.
+const ISLAND_INNER_RADIUS = 0.62;
+const ISLAND_OUTER_RADIUS = 1;
+const COAST_WARP = 0.3;
+const COAST_FREQUENCY = 2.5;
+// Whatever the coast noise does, the map's own border (square distance from the centre, same
+// units) always ends in sea, so the heightfield's edge never shows above the water.
+const BORDER_SEA_START = 0.86;
+const BORDER_SEA_END = 0.98;
+
+/**
+ * 1 on the island, 0 on the sea floor, for normalized map coordinates. Seeded like the terrain,
+ * so each seed has its own coastline.
+ */
+export function islandMask(u: number, v: number, seed: number): number {
+  const offset = seedOffset(seed + 7919);
+  const radius = Math.hypot(u - 0.5, v - 0.5) * 2;
+  const coast = fractalNoise(
+    u + offset[0],
+    v + offset[1],
+    COAST_FREQUENCY,
+    3,
+    0.5
+  ).value;
+  const warped = radius * (1 + coast * COAST_WARP);
+  const border = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) * 2;
+
+  return (
+    (1 - smoothstep(ISLAND_INNER_RADIUS, ISLAND_OUTER_RADIUS, warped)) *
+    (1 - smoothstep(BORDER_SEA_START, BORDER_SEA_END, border))
+  );
+}
+
+/** A generated height shaped into the island: unchanged inland, sunk to the floor offshore. */
+export function islandHeight(height: number, u: number, v: number, seed: number): number {
+  return ISLAND_FLOOR_HEIGHT + (height - ISLAND_FLOOR_HEIGHT) * islandMask(u, v, seed);
+}
+
 export function generateTerrainMaps(
   params: TerrainSamplingParams,
   resolution: number
@@ -478,9 +524,11 @@ export function generateTerrainMaps(
   for (let row = 0; row < resolution; row += 1) {
     for (let column = 0; column < resolution; column += 1) {
       const index = row * resolution + column;
-      const sample = sampleTerrainPoint(column / denominator, row / denominator, params);
+      const u = column / denominator;
+      const v = row / denominator;
+      const sample = sampleTerrainPoint(u, v, params);
 
-      height[index] = sample.height;
+      height[index] = islandHeight(sample.height, u, v, params.seed);
       erosion[index] = sample.erosion;
       ridgeMap[index] = sample.ridgeMap;
       trees[index] = sample.trees;

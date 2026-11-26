@@ -18,6 +18,92 @@ const ENV_WIDTH = 1024;
 const ENV_HEIGHT = 512;
 // Matches the cadence the runtime already uses to debounce starfield texture regeneration.
 const REBAKE_DEBOUNCE_MS = 150;
+// The summary reads every SUMMARY_STRIDE-th texel in both axes (256×128 of the 1024×512 bake):
+// plenty for hemisphere averages, and cheap to decode from half floats.
+const SUMMARY_STRIDE = 4;
+
+/**
+ * What Preview's lights need from the sky, measured from the same bake as the env map. Colours are
+ * linear and may exceed 1.
+ */
+export type SkySummary = {
+  /** Cosine-weighted mean over the upper hemisphere: the light a level surface receives from above. */
+  sky: THREE.Color;
+  /** The same over the lower hemisphere. */
+  ground: THREE.Color;
+  /** Luminance of `sky`, for scaling the key light with how bright the sky is. */
+  brightness: number;
+};
+
+const luminance = (color: THREE.Color) =>
+  0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+
+/**
+ * Hemisphere means of an equirect readback whose first row is the zenith (`firstRow: "zenith"`) or
+ * the nadir. Each texel is weighted by its solid angle (sin θ) and its cosine to the vertical.
+ */
+export function summarizeEquirect(
+  pixels: ArrayLike<number>,
+  width: number,
+  height: number,
+  {
+    decode = (value: number) => value,
+    firstRow = "zenith",
+    stride = 1,
+  }: {
+    decode?: (value: number) => number;
+    firstRow?: "nadir" | "zenith";
+    stride?: number;
+  } = {}
+): SkySummary {
+  const up = [0, 0, 0];
+  const down = [0, 0, 0];
+  let upWeight = 0;
+  let downWeight = 0;
+
+  for (let row = 0; row < height; row += stride) {
+    const fromTop = (row + 0.5) / height;
+    const polar = Math.PI * (firstRow === "zenith" ? fromTop : 1 - fromTop);
+    const cosPolar = Math.cos(polar);
+    const weight = Math.sin(polar) * Math.abs(cosPolar);
+    const sums = cosPolar >= 0 ? up : down;
+
+    if (weight <= 0) {
+      continue;
+    }
+
+    for (let column = 0; column < width; column += stride) {
+      const index = (row * width + column) * 4;
+
+      for (let channel = 0; channel < 3; channel += 1) {
+        const value = decode(pixels[index + channel] ?? 0);
+
+        sums[channel] += Number.isFinite(value) ? Math.max(value, 0) * weight : 0;
+      }
+
+      if (cosPolar >= 0) {
+        upWeight += weight;
+      } else {
+        downWeight += weight;
+      }
+    }
+  }
+
+  const sky = new THREE.Color().setRGB(
+    up[0] / Math.max(upWeight, 1e-9),
+    up[1] / Math.max(upWeight, 1e-9),
+    up[2] / Math.max(upWeight, 1e-9),
+    THREE.LinearSRGBColorSpace
+  );
+  const ground = new THREE.Color().setRGB(
+    down[0] / Math.max(downWeight, 1e-9),
+    down[1] / Math.max(downWeight, 1e-9),
+    down[2] / Math.max(downWeight, 1e-9),
+    THREE.LinearSRGBColorSpace
+  );
+
+  return { brightness: luminance(sky), ground, sky };
+}
 
 function collectLayers(
   nodes: SkyboxManifestNode[],
@@ -54,11 +140,11 @@ export class SkyEnvironment {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #disposed = false;
   #generation = 0;
-  #onChange: (environment: THREE.Texture | null) => void;
+  #onChange: (environment: THREE.Texture | null, summary: SkySummary | null) => void;
 
   constructor(
     renderer: THREE.WebGPURenderer,
-    onChange: (environment: THREE.Texture | null) => void
+    onChange: (environment: THREE.Texture | null, summary: SkySummary | null) => void
   ) {
     this.#renderer = renderer;
     this.#onChange = onChange;
@@ -130,9 +216,18 @@ export class SkyEnvironment {
         moonTextures,
         starfieldTextures,
         width: ENV_WIDTH,
-        // No flipY: that option exists only to cancel the EXR exporter's scanline flip, and would
-        // put the env map upside down here.
+        // Pre-flipped: three samples an equirect env map with v = 0 at the nadir, and the unflipped
+        // bake has the zenith in its first row, which lit the terrain (and coloured the fog) with
+        // the sky upside down.
+        flipY: true,
       });
+
+      const summary = await this.#summarize(baked.target);
+
+      if (this.#disposed || generation !== this.#generation) {
+        baked.dispose();
+        return;
+      }
 
       // The bake service leaves `mapping` at the default; equirect env maps must say so explicitly.
       baked.target.texture.mapping = THREE.EquirectangularReflectionMapping;
@@ -148,11 +243,39 @@ export class SkyEnvironment {
       this.#target?.dispose();
       this.#prefiltered = prefiltered;
       this.#target = baked;
-      this.#onChange(prefiltered);
+      this.#onChange(prefiltered, summary);
     } catch (error) {
       // Never let a bake failure take the viewport down — the scenario just stays lit by the
       // explicit sun/ambient.
       console.warn("[scenario] Sky environment bake failed:", error);
+    }
+  }
+
+  // Reads the bake back once (outside any frame: the bake runs from a timer) and averages it. A
+  // failed readback leaves the lights on their manual values rather than failing the bake.
+  async #summarize(target: THREE.RenderTarget): Promise<SkySummary | null> {
+    try {
+      const pixels = await this.#renderer.readRenderTargetPixelsAsync(
+        target,
+        0,
+        0,
+        ENV_WIDTH,
+        ENV_HEIGHT
+      );
+      const decode =
+        pixels instanceof Uint16Array
+          ? (value: number) => THREE.DataUtils.fromHalfFloat(value)
+          : undefined;
+
+      // The bake is pre-flipped for three's env sampling (see #bake): its first row is the nadir.
+      return summarizeEquirect(pixels, ENV_WIDTH, ENV_HEIGHT, {
+        decode,
+        firstRow: "nadir",
+        stride: SUMMARY_STRIDE,
+      });
+    } catch (error) {
+      console.warn("[scenario] Sky summary readback failed:", error);
+      return null;
     }
   }
 

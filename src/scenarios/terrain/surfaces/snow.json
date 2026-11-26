@@ -1,0 +1,343 @@
+{
+  "version": 2,
+  "metadata": {
+    "title": "Terrain Snow"
+  },
+  "nodes": [
+    {
+      "id": "drifts",
+      "label": "wind drifts",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "perlin-fbm",
+        "scale": 3,
+        "aspect": 2.5,
+        "octaves": 5,
+        "gain": 0.45,
+        "lacunarity": 2,
+        "antialias": 1,
+        "tileSize": "off"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "warp",
+      "type": "tileable-warp",
+      "params": {
+        "amount": 0.15,
+        "scale": 3
+      },
+      "enabled": true,
+      "position": {
+        "x": -260,
+        "y": 220
+      }
+    },
+    {
+      "id": "sastrugi",
+      "label": "sastrugi",
+      "type": "wave",
+      "params": {
+        "scale": 4,
+        "waveType": "bands",
+        "direction": "x",
+        "profile": "sine",
+        "distortion": 5,
+        "detail": 4,
+        "detailScale": 2,
+        "detailRoughness": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 220
+      }
+    },
+    {
+      "id": "crust",
+      "label": "crust grain",
+      "type": "tileable-noise",
+      "params": {
+        "noiseType": "value",
+        "scale": 80,
+        "octaves": 3,
+        "gain": 0.5,
+        "lacunarity": 2,
+        "antialias": 0.8,
+        "tileSize": "256"
+      },
+      "enabled": true,
+      "position": {
+        "x": 0,
+        "y": 440
+      }
+    },
+    {
+      "id": "driftW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.7,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 0
+      }
+    },
+    {
+      "id": "sastW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.08,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 220
+      }
+    },
+    {
+      "id": "crustW",
+      "type": "math",
+      "params": {
+        "op": "multiply",
+        "factor": 0.08,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 260,
+        "y": 440
+      }
+    },
+    {
+      "id": "sum1",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 520,
+        "y": 100
+      }
+    },
+    {
+      "id": "height",
+      "label": "master height",
+      "type": "math",
+      "params": {
+        "op": "add",
+        "factor": 0.5,
+        "c": 0.5
+      },
+      "enabled": true,
+      "position": {
+        "x": 780,
+        "y": 200
+      }
+    },
+    {
+      "id": "nfh",
+      "type": "normal-from-height",
+      "params": {
+        "strength": 0.22
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 0
+      }
+    },
+    {
+      "id": "ao",
+      "type": "levels",
+      "params": {
+        "min": 0.7,
+        "max": 1,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 160
+      }
+    },
+    {
+      "id": "rough",
+      "type": "levels",
+      "params": {
+        "min": 0.55,
+        "max": 0.78,
+        "invert": false
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 320
+      }
+    },
+    {
+      "id": "rampSnow",
+      "label": "snow tone",
+      "type": "color-ramp",
+      "params": {
+        "colorA": "#c5d2e0",
+        "colorB": "#f4f7fa",
+        "low": 0.2,
+        "high": 0.8
+      },
+      "enabled": true,
+      "position": {
+        "x": 1040,
+        "y": 480
+      }
+    },
+    {
+      "id": "pr",
+      "type": "shader-material",
+      "params": {
+        "materialType": "standard",
+        "metallic": 0,
+        "roughness": 0.65
+      },
+      "enabled": true,
+      "position": {
+        "x": 1300,
+        "y": 260
+      }
+    },
+    {
+      "id": "out",
+      "type": "material-output",
+      "params": {
+        "outputResolution": "1024"
+      },
+      "enabled": true,
+      "position": {
+        "x": 1560,
+        "y": 260
+      }
+    }
+  ],
+  "edges": [
+    {
+      "fromNode": "warp",
+      "fromOutput": "coord",
+      "toNode": "sastrugi",
+      "toInput": "coord"
+    },
+    {
+      "fromNode": "drifts",
+      "fromOutput": "field",
+      "toNode": "driftW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "sastrugi",
+      "fromOutput": "field",
+      "toNode": "sastW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "crust",
+      "fromOutput": "field",
+      "toNode": "crustW",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "driftW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "sastW",
+      "fromOutput": "field",
+      "toNode": "sum1",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "sum1",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "a"
+    },
+    {
+      "fromNode": "crustW",
+      "fromOutput": "field",
+      "toNode": "height",
+      "toInput": "b"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "nfh",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "ao",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rough",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "rampSnow",
+      "toInput": "field"
+    },
+    {
+      "fromNode": "rampSnow",
+      "fromOutput": "color",
+      "toNode": "pr",
+      "toInput": "baseColor"
+    },
+    {
+      "fromNode": "nfh",
+      "fromOutput": "normal",
+      "toNode": "pr",
+      "toInput": "normal"
+    },
+    {
+      "fromNode": "ao",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "ambientOcclusion"
+    },
+    {
+      "fromNode": "rough",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "roughness"
+    },
+    {
+      "fromNode": "height",
+      "fromOutput": "field",
+      "toNode": "pr",
+      "toInput": "height"
+    },
+    {
+      "fromNode": "pr",
+      "fromOutput": "bsdf",
+      "toNode": "out",
+      "toInput": "surface"
+    }
+  ]
+}

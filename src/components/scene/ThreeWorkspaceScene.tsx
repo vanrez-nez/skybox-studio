@@ -182,6 +182,11 @@ const EDITOR_CAMERA_FAR = 100;
 // The skybox never depth-tests, so a far plane this large costs nothing there — it exists so a
 // full-size scenario heightfield fits inside the frustum.
 const PREVIEW_CAMERA_FAR = 4000;
+// Nothing in a preview comes within a unit of the eye (terrain sits 80 below it), and scenarios may
+// widen the far plane to tens of kilometres (the terrain's far field), so a 0.1 near plane would
+// spend the depth buffer's precision on empty space.
+const PREVIEW_CAMERA_NEAR = 1;
+const EDITOR_CAMERA_NEAR = 0.1;
 
 const SCENE_CONTAINER_STYLE: CSSProperties = {
   background: "var(--tp-background)",
@@ -562,8 +567,12 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     let animationHandle: number | null = null;
     let lastFrameTime = 0;
     let cloudTimeSeconds = 0;
-    const skyEnvironment = new SkyEnvironment(renderer, (environment) => {
-      sceneEnvironment.setEnvironment(environment);
+    // Latest baked sky, kept for scenarios built after it arrived (e.g. the terrain's sea).
+    let latestEnvironment: THREE.Texture | null = null;
+    const skyEnvironment = new SkyEnvironment(renderer, (environment, summary) => {
+      latestEnvironment = environment;
+      sceneEnvironment.setEnvironment(environment, summary);
+      scenarioInstance?.setEnvironment?.(environment);
       render();
     });
 
@@ -631,6 +640,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
         color: linked?.color ?? new THREE.Color(params.sun.color),
         direction:
           linked?.direction ?? sunDirectionFromAngles(params.sun.azimuth, params.sun.elevation),
+        linked: linked !== null,
       });
 
       if (camera.fov !== params.fov) {
@@ -665,10 +675,16 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
       }
 
       scenarioInstance = addon.build(
-        { camera, renderer, requestRender: render },
+        {
+          camera,
+          renderer,
+          requestRender: render,
+          skyLightLevel: sceneEnvironment.skyLightLevel,
+        },
         params ?? addon.createDefaultParams()
       ) as ScenarioInstance<unknown>;
       scenarioRoot.add(scenarioInstance.root);
+      scenarioInstance.setEnvironment?.(latestEnvironment);
       syncAnimation();
     };
 
@@ -687,6 +703,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
         groundPlaneHelper.visible = false;
         // The unit skybox never depth-tests, so a far plane this large costs nothing there but lets
         // a full-size heightfield fit.
+        camera.near = PREVIEW_CAMERA_NEAR;
         camera.far = PREVIEW_CAMERA_FAR;
         camera.updateProjectionMatrix();
         sceneEnvironment.attach();
@@ -701,6 +718,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
         liveSkybox.setEditorPresentationEnabled(true);
         skyGeometry.visible = state.showSkyGeometry;
         groundPlaneHelper.visible = state.showGroundPlaneHelper;
+        camera.near = EDITOR_CAMERA_NEAR;
         camera.far = EDITOR_CAMERA_FAR;
         camera.fov = EDITOR_CAMERA_FOV;
         camera.updateProjectionMatrix();

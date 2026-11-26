@@ -53,6 +53,14 @@ export function TerrainPanel() {
           value={params.reliefHeight}
         />
         <SliderField
+          label="Sea level"
+          max={1}
+          min={0}
+          onValueChange={(seaLevel) => set({ seaLevel })}
+          step={0.01}
+          value={params.seaLevel}
+        />
+        <SliderField
           label="Frequency"
           max={8}
           min={0.5}

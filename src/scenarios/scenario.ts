@@ -15,6 +15,9 @@ export type ScenarioContext = {
   // The scene's existing on-demand render(). Scenarios call this after any async work that changes
   // what's on screen; synchronous param updates are already followed by a render from the caller.
   requestRender: () => void;
+  // How brightly the current sky lights the scene, 0..1 (1 until the first sky bake). Light a
+  // scenario adds on its own, such as a self-lit readability floor, should scale with it.
+  skyLightLevel: THREE.UniformNode<"float", number>;
 };
 
 export type ScenarioInstance<TParams = unknown> = {

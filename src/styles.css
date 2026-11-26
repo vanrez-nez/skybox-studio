@@ -67,6 +67,22 @@ tp-menubar::part(menubar) {
   border-color: transparent;
 }
 
+/* The document title's pencil sits a small button's space-1 from the name, which reads as
+   cramped at title weight; space-2 matches Material Designer's title. */
+[data-document-title]::part(button) {
+  gap: var(--tp-space-2);
+}
+
+/* Workspace resize handle: the panes' own edges already mark the gutter, so the handle shows only
+   its grip, never a rule; the grip lights up on hover. Keyboard focus keeps the library's ring. */
+[data-workspace-layout] tp-resizable-handle::part(resizable-panel-group-separator) {
+  background-color: transparent;
+}
+
+[data-workspace-layout] tp-resizable-handle:hover::part(resizable-panel-group-handle-decoration) {
+  background-color: var(--tp-foreground);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

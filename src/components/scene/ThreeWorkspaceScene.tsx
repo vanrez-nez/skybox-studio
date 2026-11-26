@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import * as THREE from "three/webgpu";
+import { float, positionLocal, smoothstep } from "three/tsl";
 
 import { useWorkspaceStore } from "@/store/app";
 import { getImageAsset } from "@/lib/image-assets";
@@ -182,6 +183,13 @@ const EDITOR_CAMERA_FAR = 100;
 // The skybox never depth-tests, so a far plane this large costs nothing there — it exists so a
 // full-size scenario heightfield fits inside the frustum.
 const PREVIEW_CAMERA_FAR = 4000;
+// Editor ground grid: a unit-scale helper just below the eye.
+const GROUND_GRID_SIZE = 1.8;
+const GROUND_GRID_DIVISIONS = 32;
+const GROUND_GRID_COLOR = 0x22c55e;
+const GROUND_GRID_OPACITY = 0.45;
+/** Fraction of the grid's half-size where its fade toward the rim begins. */
+const GROUND_GRID_FADE_START = 0.25;
 // Nothing in a preview comes within a unit of the eye (terrain sits 80 below it), and scenarios may
 // widen the far plane to tens of kilometres (the terrain's far field), so a 0.1 near plane would
 // spend the depth buffer's precision on empty space.
@@ -348,10 +356,26 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
         transparent: true,
       })
     );
-    const groundPlaneHelper = new THREE.GridHelper(1.8, 32, 0x22c55e, 0x22c55e);
-    const groundPlaneHelperMaterials = Array.isArray(groundPlaneHelper.material)
-      ? groundPlaneHelper.material
-      : [groundPlaneHelper.material];
+    const groundPlaneHelper = new THREE.GridHelper(
+      GROUND_GRID_SIZE,
+      GROUND_GRID_DIVISIONS,
+      GROUND_GRID_COLOR,
+      GROUND_GRID_COLOR
+    );
+    // The grid fades out toward its rim instead of ending on a hard square edge: full strength out
+    // to GROUND_GRID_FADE_START of its half-size, gone at the rim (radially, so the corners go too).
+    const groundPlaneHelperMaterial = new THREE.LineBasicNodeMaterial({ vertexColors: true });
+    const groundGridHalf = GROUND_GRID_SIZE / 2;
+
+    groundPlaneHelperMaterial.opacityNode = float(GROUND_GRID_OPACITY).mul(
+      float(1).sub(
+        smoothstep(groundGridHalf * GROUND_GRID_FADE_START, groundGridHalf, positionLocal.xz.length())
+      )
+    );
+    (groundPlaneHelper.material as THREE.Material).dispose();
+    // GridHelper's typing pins a LineBasicMaterial; the node material is its WebGPU equivalent.
+    groundPlaneHelper.material = groundPlaneHelperMaterial as unknown as THREE.LineBasicMaterial;
+    const groundPlaneHelperMaterials = [groundPlaneHelperMaterial];
     const raycaster = new THREE.Raycaster();
     const imageDragState = {
       angularHeight: 0,
@@ -402,7 +426,6 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     groundPlaneHelperMaterials.forEach((material) => {
       material.depthTest = false;
       material.depthWrite = false;
-      material.opacity = 0.45;
       material.toneMapped = false;
       material.transparent = true;
     });

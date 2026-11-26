@@ -5,17 +5,19 @@ import { GithubMark } from "@/components/app/GithubMark";
 import { APP_NAME, REPO_LABEL, REPO_URL } from "@/lib/constants";
 
 // The app shell's status bar: there is no library status-bar component, so the bar itself is
-// plain layout on the library's tokens.
+// plain layout on the library's tokens. No rule above it: like the header, it is optically centred
+// on the band from the panes' bottom edge to the window's bottom (padding on the side away from the
+// workspace gap), and its text starts where the header's menu text starts (the header inset, plus
+// the menubar's inset and its trigger's inline padding).
 const FOOTER_STYLE: CSSProperties = {
   alignItems: "center",
-  background: "var(--tp-background)",
-  borderBlockStart: "1px solid var(--tp-border)",
   color: "var(--tp-muted-foreground)",
   display: "flex",
   flex: "none",
   fontSize: "var(--tp-text-xs)",
   justifyContent: "space-between",
-  paddingInline: "var(--tp-space-2)",
+  padding: "0 var(--tp-space-2) var(--tp-space-2)",
+  paddingInlineStart: "calc(var(--tp-space-2) + var(--tp-space-1) + var(--tp-space-1-5))",
 };
 
 const PRIMARY_TEXT_STYLE: CSSProperties = { color: "var(--tp-foreground)" };

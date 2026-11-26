@@ -124,7 +124,13 @@ export function DocumentTitle({ onShowAll }: { onShowAll: () => void }) {
 
   return (
     <div style={TITLE_STYLE}>
-      <Button size="sm" title={activeTitle} variant="ghost" onClick={startEdit}>
+      <Button
+        data-document-title=""
+        size="sm"
+        title={activeTitle}
+        variant="ghost"
+        onClick={startEdit}
+      >
         <Pencil aria-hidden slot="icon-start" />
         {truncateTitle(activeTitle)}
       </Button>

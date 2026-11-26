@@ -431,6 +431,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
     scene.add(groundPlaneHelper);
     scene.add(scenarioRoot);
 
+    const viewportSize = new THREE.Vector2();
     const render = () => {
       if (!rendererReady || disposed) {
         return;
@@ -441,7 +442,12 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
       // boolean reads when nothing changed.
       applySkyboxRenderFlags();
       renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, canvas.width, canvas.height);
+      // setViewport takes logical (CSS) pixels and scales them by the pixel ratio itself; the
+      // canvas's device-pixel width doubled the viewport on a 2x display. The sky computes its
+      // direction per pixel, so only real geometry (the ground grid, the sky wireframe, scenario
+      // meshes) drew magnified from the corner and stopped lining up with it.
+      renderer.getSize(viewportSize);
+      renderer.setViewport(0, 0, viewportSize.x, viewportSize.y);
       renderer.render(scene, camera);
     };
 

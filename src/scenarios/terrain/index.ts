@@ -35,6 +35,7 @@ const SEGMENTS = MAP_RESOLUTION - 1;
 const EYE_HEIGHT = 80;
 
 type TerrainRenderMaps = TerrainMaps & {
+  skyVisibility: Uint8Array;
   tint: Uint8Array;
   weights: Uint8Array;
 };
@@ -62,6 +63,7 @@ function terrainMapsFromResult(result: TerrainWorkerResult): TerrainRenderMaps {
     height: new Float32Array(result.height),
     resolution: result.resolution,
     ridgeMap: new Float32Array(result.ridgeMap),
+    skyVisibility: new Uint8Array(result.skyVisibility),
     tint: new Uint8Array(result.tint),
     trees: new Float32Array(result.trees),
     weights: new Uint8Array(result.weights),
@@ -246,12 +248,19 @@ export const terrainScenarioAddon: ScenarioAddon<TerrainParams> = {
         maxAnisotropy
       );
 
+      const skyVisibilityTexture = buildTerrainFeatureTexture(
+        maps.skyVisibility,
+        maps.resolution,
+        "Terrain sky visibility",
+        maxAnisotropy
+      );
+
       applyGeometry(maps, false);
 
       for (const texture of currentFeatureTextures) {
         texture.dispose();
       }
-      currentFeatureTextures = [weightsTexture, tintTexture];
+      currentFeatureTextures = [weightsTexture, tintTexture, skyVisibilityTexture];
 
       applySurface();
     };
@@ -259,9 +268,15 @@ export const terrainScenarioAddon: ScenarioAddon<TerrainParams> = {
     // Bakes the surface atlas from the current feature maps, landform and sea level; needs the
     // baked surface materials too, so whichever arrives last triggers the first bake.
     const applySurface = () => {
-      const [weightsTexture, tintTexture] = currentFeatureTextures;
+      const [weightsTexture, tintTexture, skyVisibilityTexture] = currentFeatureTextures;
 
-      if (!currentSurfaces || !weightsTexture || !tintTexture || !mesh.geometry.getAttribute("position")) {
+      if (
+        !currentSurfaces ||
+        !weightsTexture ||
+        !tintTexture ||
+        !skyVisibilityTexture ||
+        !mesh.geometry.getAttribute("position")
+      ) {
         return;
       }
 
@@ -271,6 +286,7 @@ export const terrainScenarioAddon: ScenarioAddon<TerrainParams> = {
         landform: mesh.geometry,
         seaLevelY: currentSeaY,
         segments: SEGMENTS,
+        skyVisibility: skyVisibilityTexture,
         surfaces: currentSurfaces,
         tint: tintTexture,
         tintRange: TERRAIN_TINT_RANGE,
@@ -287,8 +303,9 @@ export const terrainScenarioAddon: ScenarioAddon<TerrainParams> = {
         material.roughnessNode = normalRoughness.a.mul(roughnessScale).clamp(0.02, 1);
         // Runevision's renderer always adds sky ambient, sun bounce and atmosphere. A small
         // terrain-only floor keeps that readability; it scales with the sky's light level so a
-        // night sky does not leave the ground glowing brighter than anything lighting it.
-        material.emissiveNode = albedoAo.rgb.mul(0.1).mul(context.skyLightLevel);
+        // night sky does not leave the ground glowing brighter than anything lighting it, and with
+        // the baked occlusion like the sky light it stands in for, so hollows stay darker.
+        material.emissiveNode = albedoAo.rgb.mul(albedoAo.a).mul(0.1).mul(context.skyLightLevel);
         material.needsUpdate = true;
         materialReady = true;
       }

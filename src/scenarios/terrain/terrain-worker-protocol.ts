@@ -16,6 +16,8 @@ export type TerrainWorkerResult = {
   resolution: number;
   revision: number;
   ridgeMap: ArrayBuffer;
+  /** RGBA (all channels equal) terrain-scale sky visibility, in the feature maps' layout. */
+  skyVisibility: ArrayBuffer;
   /** RGB colour multiplier, A rock shade. */
   tint: ArrayBuffer;
   trees: ArrayBuffer;

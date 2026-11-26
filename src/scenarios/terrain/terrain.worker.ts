@@ -1,4 +1,5 @@
 import { generateTerrainMaps } from "@/scenarios/terrain/erosion";
+import { generateSkyVisibilityMap } from "@/scenarios/terrain/sky-visibility";
 import { generateTerrainSurfaceMaps } from "@/scenarios/terrain/surface";
 import type {
   TerrainWorkerRequest,
@@ -23,6 +24,7 @@ workerSelf.onmessage = (event) => {
   try {
     const maps = generateTerrainMaps(request.params, request.resolution);
     const surface = generateTerrainSurfaceMaps(maps, request.surfaceSlopeScale);
+    const skyVisibility = generateSkyVisibilityMap(maps, request.surfaceSlopeScale);
     const response: TerrainWorkerResult = {
       breakup: maps.breakup.buffer as ArrayBuffer,
       erosion: maps.erosion.buffer as ArrayBuffer,
@@ -30,6 +32,7 @@ workerSelf.onmessage = (event) => {
       resolution: maps.resolution,
       revision: request.revision,
       ridgeMap: maps.ridgeMap.buffer as ArrayBuffer,
+      skyVisibility: skyVisibility.buffer as ArrayBuffer,
       tint: surface.tint.buffer as ArrayBuffer,
       trees: maps.trees.buffer as ArrayBuffer,
       type: "result",
@@ -41,6 +44,7 @@ workerSelf.onmessage = (event) => {
       response.erosion,
       response.height,
       response.ridgeMap,
+      response.skyVisibility,
       response.tint,
       response.trees,
       response.weights,

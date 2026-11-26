@@ -30,6 +30,7 @@ function result(revision: number): TerrainWorkerResult {
     resolution: 1,
     revision,
     ridgeMap: new ArrayBuffer(4),
+    skyVisibility: new ArrayBuffer(4),
     tint: new ArrayBuffer(4),
     trees: new ArrayBuffer(4),
     type: "result",

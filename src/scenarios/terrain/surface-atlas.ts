@@ -17,7 +17,7 @@ import { buildTerrainSurfaceNodes } from "@/scenarios/terrain/surface-shader";
 // smear the foreground. Atlas point q (−1..1 from the centre) holds the ground at horizontal
 // distance r = r0·(e^(|q|·L) − 1) in q's direction, L chosen so |q| = 1 reaches the terrain's corners.
 
-const { Fn, exp, length, log, texture: textureNode, uv, vec2, vec3, vec4 } = TSL as any;
+const { Fn, exp, length, log, max, texture: textureNode, uv, vec2, vec3, vec4 } = TSL as any;
 
 /** Texels per side of the atlas. */
 export const SURFACE_ATLAS_SIZE = 4096;
@@ -49,6 +49,8 @@ export type SurfaceAtlasInputs = {
   coverage: THREE.Texture;
   tint: THREE.Texture;
   tintRange: number;
+  /** Terrain-scale sky visibility on the feature-map uv (R), folded into the baked AO. */
+  skyVisibility: THREE.Texture;
   landform: THREE.BufferGeometry;
   segments: number;
   extent: number;
@@ -144,12 +146,14 @@ export function createSurfaceAtlas(renderer: THREE.WebGPURenderer): SurfaceAtlas
         const meshUv = vec2(xz.x.div(inputs.extent).add(0.5), TSL.float(0.5).sub(xz.y.div(inputs.extent)));
         const terrain = textureNode(landformMap, meshUv);
         const position = vec3(xz.x, terrain.a, xz.y);
-        // Ground per texel: radially from the warp's slope, around from the circumference; their
-        // geometric mean picks the surfaces' mip level.
+        // Ground per texel: radially from the warp's slope, around from the circumference. The
+        // coarser of the two picks the surfaces' mip level: a single level can't filter
+        // anisotropically, and detail finer than the radial texel aliases into blocks that the
+        // terrain material then magnifies (worst on steep slopes facing the eye).
         const half = SURFACE_ATLAS_SIZE / 2;
         const radial = distance.add(WARP_NEAR_METRES).mul(range).div(half);
         const around = distance.div(reach).div(half);
-        const metresPerTexel = radial.mul(around).sqrt();
+        const metresPerTexel = max(radial, around);
 
         return pick(
           buildTerrainSurfaceNodes({
@@ -159,6 +163,7 @@ export function createSurfaceAtlas(renderer: THREE.WebGPURenderer): SurfaceAtlas
             metresPerTexel,
             position,
             seaLevel,
+            skyVisibility: inputs.skyVisibility,
             surfaces: inputs.surfaces,
             tint: inputs.tint,
             tintRange: inputs.tintRange,

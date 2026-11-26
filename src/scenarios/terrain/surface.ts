@@ -53,6 +53,12 @@ const GRASS_COLOR_1: TerrainColor = [0.15, 0.3, 0.1];
 const GRASS_COLOR_2: TerrainColor = [0.4, 0.5, 0.2];
 const GRASS_HEIGHT = 0.465;
 const DRAINAGE_WIDTH = 0.3;
+// Normalized height where the altitude snow begins (see the snow cover below).
+const SNOW_LINE = 0.53;
+// How far below the snow line snow still lingers in drainage creases (couloirs).
+const COULOIR_DEPTH = 0.04;
+// Share of a low drainage crease covered by washed-down sediment (soil) instead of its rock.
+const SEDIMENT_COVER = 0.6;
 const MINIMUM_ROCK_SHADE = 0.55;
 
 const MATERIAL_COLORS = Object.fromEntries(
@@ -115,7 +121,7 @@ export function calculateTerrainSurface({
     (1 - MINIMUM_ROCK_SHADE) * smoothstep(0.4, 0.52, height);
 
   coverWith(weights, "dirt", smoothstep(0.6, 0, occlusion + breakup * 1.5));
-  coverWith(weights, "snow", smoothstep(0.53, 0.6, height + breakup * 0.1));
+  coverWith(weights, "snow", smoothstep(SNOW_LINE, 0.6, height + breakup * 0.1));
 
   const grassAmount =
     smoothstep(
@@ -149,7 +155,15 @@ export function calculateTerrainSurface({
     );
   }
 
-  coverWith(weights, "snow", clamp01((1 - clamp01(ridgeMap / DRAINAGE_WIDTH)) * 1.5));
+  // Drainage creases (the bottoms of the erosion gullies). The ShaderToy whitens every one of them,
+  // which on this terrain scatters white streaks and blobs at all altitudes, down to valley floors
+  // among the grass. Snow only lingers in creases near the snow line (couloirs); below it, they
+  // collect sediment washed down the gully.
+  const drainage = clamp01((1 - clamp01(ridgeMap / DRAINAGE_WIDTH)) * 1.5);
+  const couloir = smoothstep(SNOW_LINE - COULOIR_DEPTH, SNOW_LINE, height);
+
+  coverWith(weights, "snow", drainage * couloir);
+  coverWith(weights, "dirt", drainage * (1 - couloir) * SEDIMENT_COVER);
 
   // The grass tone gradient and the tree canopy are colour shifts on the grass
   // material, so they enter the shared tint scaled by how much grass is here.

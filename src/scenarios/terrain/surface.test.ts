@@ -24,17 +24,15 @@ describe("terrain surface palette", () => {
     ).toEqual([1, 1, 1]);
   });
 
-  it("whitens drainage creases", () => {
-    expect(
-      calculateTerrainColor({
-        breakup: 0,
-        erosion: 0,
-        height: 0.48,
-        normalY: 0.7,
-        ridgeMap: 0,
-        trees: -1,
-      })
-    ).toEqual([1, 1, 1]);
+  it("keeps snow in drainage creases near the snow line only", () => {
+    const crease = { breakup: 0, erosion: 0, normalY: 0.7, ridgeMap: 0, trees: -1 };
+    const high = calculateTerrainSurface({ ...crease, height: 0.53 });
+    const low = calculateTerrainSurface({ ...crease, height: 0.46 });
+
+    expect(high.weights.snow).toBeCloseTo(1, 6);
+    expect(low.weights.snow).toBe(0);
+    // Below the snow line a crease collects sediment instead.
+    expect(low.weights.dirt).toBeGreaterThan(0.5);
   });
 
   it("applies tree cover as a dark-green surface feature", () => {

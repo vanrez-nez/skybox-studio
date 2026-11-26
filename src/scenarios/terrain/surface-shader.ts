@@ -178,6 +178,8 @@ export type TerrainSurfaceInputs = {
   coverage: THREE.Texture;
   tint: THREE.Texture;
   tintRange: number;
+  /** Terrain-scale sky visibility (R) on the feature-map uv: multiplies the surfaces' own AO. */
+  skyVisibility: THREE.Texture;
   /** World Y of the sea surface. */
   seaLevel: Node;
   /** World position of the surface point. */
@@ -195,6 +197,7 @@ export function buildTerrainSurfaceNodes({
   coverage: coverageTexture,
   tint: tintTexture,
   tintRange,
+  skyVisibility,
   seaLevel,
   position,
   geometryNormal,
@@ -344,7 +347,8 @@ export function buildTerrainSurfaceNodes({
   const color = blend((s) => s.color).mul(tint.rgb.mul(tintRange)).mul(brightness).toVar();
 
   return {
-    ambientOcclusion: blend((s) => s.fields.x),
+    // The surfaces' AO covers their own relief; the landform's (valleys, gullies) multiplies in.
+    ambientOcclusion: blend((s) => s.fields.x).mul(textureNode(skyVisibility, featureUv).r),
     color,
     normalWorld: normalize(blend((s) => s.normal)),
     roughness: blend((s) => s.fields.y),

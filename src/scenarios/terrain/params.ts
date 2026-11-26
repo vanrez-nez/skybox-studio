@@ -25,29 +25,27 @@ export const SEA_LEVEL_TOP = 0.54;
 
 export function createDefaultTerrainParams(): TerrainParams {
   return {
-    creaseRounding: 0,
-    erosionDetail: 1.5,
-    erosionOctaves: 5,
-    // Runevision's animated showcase reaches 0.08 for the crisp, densely branching state used in
-    // the reference mountain views. At 512² this is also the finest scale we can resolve safely.
-    erosionScale: 0.08,
-    erosionStrength: 0.22,
+    creaseRounding: 0.07,
+    erosionDetail: 1.45,
+    erosionOctaves: 4,
+    erosionScale: 0.2,
+    erosionStrength: 0.1,
     // The rim must sit well beyond the scene's fog far distance, otherwise the terrain's outer edge
     // is visible as a hard line against the sky instead of fading out.
-    extent: 2400,
-    frequency: 3,
-    gain: 0.1,
-    gullyWeight: 0.5,
-    octaves: 3,
-    // The source heightfield uses the same normalized horizontal and vertical scale. Keeping that
-    // 1:1 contract is what makes its analytic slopes, material classification and rendered relief
-    // describe the same surface.
-    reliefHeight: 2400,
-    ridgeRounding: 0.1,
+    extent: 2350,
+    frequency: 0.8,
+    gain: 0.51,
+    gullyWeight: 0.18,
+    octaves: 6,
+    // Close to the source heightfield's 1:1 horizontal-to-vertical scale, which is what keeps its
+    // analytic slopes, material classification and rendered relief describing the same surface.
+    reliefHeight: 2275,
+    ridgeRounding: 0.84,
+    // Natural ground is rough; lower values make rock and grass read as wet or plastic.
     roughness: 1,
     // Floods only the deepest valleys, so the island stays mostly land; raise it for inlets and
     // lakes.
-    seaLevel: 0.15,
+    seaLevel: 0.06,
     seed: 1337,
   };
 }

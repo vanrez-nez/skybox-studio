@@ -35,7 +35,22 @@ describe("advanced terrain erosion", () => {
   });
 
   it("is deterministic and keeps packed feature channels in their source ranges", () => {
-    const params = pickTerrainSamplingParams(createDefaultTerrainParams());
+    // Fixed sampling params (not the defaults), so the pinned ridge value below guards the
+    // algorithm rather than whatever the defaults are tuned to.
+    const params = pickTerrainSamplingParams({
+      ...createDefaultTerrainParams(),
+      creaseRounding: 0,
+      erosionDetail: 1.5,
+      erosionOctaves: 5,
+      erosionScale: 0.08,
+      erosionStrength: 0.22,
+      frequency: 3,
+      gain: 0.1,
+      gullyWeight: 0.5,
+      octaves: 3,
+      ridgeRounding: 0.1,
+      seed: 1337,
+    });
     const first = sampleTerrainPoint(0.37, 0.61, params);
     const second = sampleTerrainPoint(0.37, 0.61, params);
 
@@ -100,7 +115,7 @@ describe("terrain parameter migration", () => {
 
     expect(resolved.extent).toBe(1800);
     expect(resolved.seed).toBe(42);
-    expect(resolved.erosionStrength).toBe(0.22);
+    expect(resolved.erosionStrength).toBe(createDefaultTerrainParams().erosionStrength);
     expect(resolved).not.toHaveProperty("colorHigh");
     expect(resolved).not.toHaveProperty("colorLow");
     expect(resolved).not.toHaveProperty("height");

@@ -24,6 +24,7 @@ import type { SkyboxMoonResolutionMode, SkyboxMoonStyle } from "@/runtime";
 import { useWorkspaceStore } from "@/store/app";
 import { useSelectedLayerParams } from "@/store/use-selected-layer";
 import { TabPanel } from "@/components/common/tab-panel";
+import { SectionSeparator } from "@/components/sidebar/section-stack";
 import { Widget } from "./Widget";
 
 type NumberControl = {
@@ -384,8 +385,11 @@ export function MoonWidget() {
         },
       ])}
 
+      <SectionSeparator />
+
       <Tabs
         defaultValue={isCartoon ? "cartoon" : "surface"}
+        fullWidth
         key={moon.style}
         label="Moon settings"
       >

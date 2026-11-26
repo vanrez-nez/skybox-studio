@@ -9,6 +9,7 @@ import {
   type HistoryOptions,
 } from "@/components/sidebar/fields";
 import { TabPanel } from "@/components/common/tab-panel";
+import { SectionSeparator } from "@/components/sidebar/section-stack";
 import * as cloudsOps from "@/effects/layers/clouds/operations";
 import {
   CLOUDS_FIELD_LIMITS,
@@ -455,7 +456,9 @@ export function CloudsWidget() {
         <option value="dynamic">Dynamic</option>
       </Select>
 
-      <Tabs defaultValue="atmosphere" label="Clouds sections">
+      <SectionSeparator />
+
+      <Tabs defaultValue="atmosphere" fullWidth label="Clouds sections">
         <button slot="tab" value="atmosphere">
           Air
         </button>

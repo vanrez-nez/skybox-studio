@@ -8,6 +8,7 @@ import {
   type HistoryOptions,
 } from "@/components/sidebar/fields";
 import { TabPanel } from "@/components/common/tab-panel";
+import { SectionSeparator } from "@/components/sidebar/section-stack";
 import type { SkyboxStarfieldClipParams } from "@/runtime/manifest";
 import * as starfieldOps from "@/effects/layers/starfield/operations";
 import {
@@ -545,7 +546,9 @@ export function StarfieldWidget() {
         />
       </div>
 
-      <Tabs defaultValue="stars" label="Starfield sections">
+      <SectionSeparator />
+
+      <Tabs defaultValue="stars" fullWidth label="Starfield sections">
         <button slot="tab" value="stars">
           Stars
         </button>

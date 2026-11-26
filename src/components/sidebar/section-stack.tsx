@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Accordion, AccordionItem, Stack } from "@tweakpad/ui/react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Accordion, AccordionItem, Separator, Stack } from "@tweakpad/ui/react";
 
 type AccordionVariant = "plain" | "line" | "outline" | "separated";
 
@@ -69,4 +69,15 @@ export function Section({ children, title, value }: SectionProps) {
       <Stack gap={2}>{children}</Stack>
     </AccordionItem>
   );
+}
+
+// A section's rows sit a Stack gap (--tp-space-2) apart; the margin triples that space on each side
+// of the rule, so a panel's layer-wide controls read as a group apart from its tabs.
+const SECTION_SEPARATOR_STYLE: CSSProperties = {
+  marginBlock: "var(--tp-space-4)",
+};
+
+/** Divides a panel's layer-wide controls from the tabs (or groups) below them. */
+export function SectionSeparator() {
+  return <Separator style={SECTION_SEPARATOR_STYLE} />;
 }

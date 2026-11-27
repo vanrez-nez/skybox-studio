@@ -348,6 +348,7 @@ export function CloudsWidget() {
       { key: "coverage", label: "Coverage" },
       { key: "density", label: "Density" },
       { key: "phaseG", label: "Phase g" },
+      { key: "backScatter", label: "Back scatter" },
     ];
 
     return (
@@ -379,7 +380,8 @@ export function CloudsWidget() {
                   options,
                 )
               }
-              value={layer[key]}
+              // Optional fields (back scatter) are absent from older documents.
+              value={layer[key] ?? 0}
               {...CLOUDS_LAYER_LIMITS[key]}
             />
           ))}

@@ -15,6 +15,14 @@ import {
 } from "@/runtime/starfield";
 
 const ENV_WIDTH = 1024;
+
+/**
+ * Rotation every lookup into the baked sky environment needs (`scene.environmentRotation`,
+ * `material.envMapRotation`). The runtime's equirect centres -Z (u = 0.5 is straight ahead), while
+ * three.js reads an equirect with +X at its centre: unrotated, reflections, sky lighting and the
+ * sky-matched fog all came out a quarter turn off, so a moon ahead also lit the scene from the right.
+ */
+export const SKY_ENVIRONMENT_ROTATION = new THREE.Euler(0, Math.PI / 2, 0);
 const ENV_HEIGHT = 512;
 // Matches the cadence the runtime already uses to debounce starfield texture regeneration.
 const REBAKE_DEBOUNCE_MS = 150;
@@ -353,9 +361,9 @@ export function findSkyLightReference(manifest: SkyboxManifest): SkyLightReferen
   };
 }
 
-// Reads Preview's key light straight off the first Sun/Moon reference. The composited sky colour in
-// that direction supplies its tint; the caller retains manual direction/colour as the no-reference
-// fallback.
+// Reads Preview's key light straight off the first Sun/Moon reference. A sun's tint is the
+// composited sky colour in its direction; a moon's comes from the setup (see moonLightColor). The
+// caller retains manual direction/colour as the no-reference fallback.
 export function lightFromSky(
   manifest: SkyboxManifest
 ): (SkyLightReference & { color: THREE.Color }) | null {
@@ -365,17 +373,50 @@ export function lightFromSky(
     return null;
   }
 
-  const { direction } = reference;
-  const [r, g, b] = evaluateSkyboxDirection(manifest, [direction.x, direction.y, direction.z]);
-  // evaluateSkyboxDirection returns LINEAR rgb, which is what THREE.Color wants internally.
-  const color = new THREE.Color();
-
-  color.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
-
+  const color =
+    (reference.type === "moon" ? moonLightColor(manifest, reference) : null) ??
+    sampledSkyColor(manifest, reference.direction);
   // The sampled source can be arbitrarily bright; normalise so intensity stays the user's control.
   const peak = Math.max(color.r, color.g, color.b, 1);
 
   color.multiplyScalar(1 / peak);
 
   return { ...reference, color };
+}
+
+function sampledSkyColor(manifest: SkyboxManifest, direction: THREE.Vector3): THREE.Color {
+  const [r, g, b] = evaluateSkyboxDirection(manifest, [direction.x, direction.y, direction.z]);
+
+  // evaluateSkyboxDirection returns LINEAR rgb, which is what THREE.Color wants internally.
+  return new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+}
+
+// A moon's light colour. The moon disc is drawn from a GPU texture with no CPU sampler, so sampling
+// the sky toward it (as for a sun) reads the dark sky behind the disc and leaves the key light
+// nearly black. The colour comes from the setup instead: the tint of a Clouds light linked to this
+// moon (the light the sky itself is lit with), else the moon's own base colour.
+function moonLightColor(
+  manifest: SkyboxManifest,
+  reference: SkyLightReference
+): THREE.Color | null {
+  const nodes = migrateManifestToV2(manifest).nodes;
+  const clouds = collectLayers(nodes, (node) => node.type === "clouds") as Array<
+    Extract<SkyboxManifestLayer, { type: "clouds" }>
+  >;
+
+  for (const node of clouds) {
+    const linked = [node.params.moon, node.params.sun].find(
+      (light) => light.directionLayerId === reference.id
+    );
+
+    if (linked) {
+      return new THREE.Color(linked.tint);
+    }
+  }
+
+  const [moon] = collectLayers(nodes, (node) => node.id === reference.id) as Array<
+    Extract<SkyboxManifestLayer, { type: "moon" }>
+  >;
+
+  return moon ? new THREE.Color(moon.params.baseColor) : null;
 }

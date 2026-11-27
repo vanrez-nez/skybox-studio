@@ -1,13 +1,20 @@
+import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
 
 import {
+  createDefaultSkyboxCloudsParams,
   createDefaultSkyboxMoonParams,
   createDefaultSpotParams,
   createDefaultSunParams,
   type SkyboxManifestLayer,
   type SkyboxManifestV2,
 } from "@/runtime";
-import { findSkyLightReference, summarizeEquirect } from "./sky-environment";
+import {
+  findSkyLightReference,
+  lightFromSky,
+  SKY_ENVIRONMENT_ROTATION,
+  summarizeEquirect,
+} from "./sky-environment";
 import { skyLightLevel } from "./scene-environment";
 
 function manifestWith(nodes: SkyboxManifestLayer[]): SkyboxManifestV2 {
@@ -174,5 +181,63 @@ describe("skyLightLevel", () => {
 
     expect(level).toBeGreaterThan(night.brightness / 0.15);
     expect(level).toBeCloseTo(Math.sqrt(0.0048 / 0.15), 5);
+  });
+});
+
+describe("SKY_ENVIRONMENT_ROTATION", () => {
+  // The runtime bakes its equirect with -Z at u = 0.5 (equirectUvToDirection); three reads one with
+  // +X there (equirectUV), after rotating the lookup by the transpose of the environment rotation.
+  const runtimeU = (d: THREE.Vector3) => Math.atan2(d.x, -d.z) / (2 * Math.PI) + 0.5;
+  const threeU = (d: THREE.Vector3) => Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5;
+  const wrapped = (u: number) => u - Math.floor(u);
+
+  it("makes three read the baked texel of every direction", () => {
+    const lookup = new THREE.Matrix4().makeRotationFromEuler(SKY_ENVIRONMENT_ROTATION).transpose();
+
+    for (const [x, y, z] of [
+      [0, 0, -1],
+      [1, 0, 0],
+      [0.3, 0.4, 0.8],
+      [-0.7, -0.2, 0.1],
+    ]) {
+      const direction = new THREE.Vector3(x, y, z).normalize();
+      const sampled = direction.clone().applyMatrix4(lookup);
+
+      expect(wrapped(threeU(sampled))).toBeCloseTo(wrapped(runtimeU(direction)), 6);
+      expect(sampled.y).toBeCloseTo(direction.y, 6);
+    }
+  });
+});
+
+describe("lightFromSky", () => {
+  function cloudsLinkedTo(moonId: string, tint: string): SkyboxManifestLayer {
+    const params = createDefaultSkyboxCloudsParams();
+
+    return {
+      blendMode: "normal",
+      enabled: true,
+      id: "clouds",
+      name: "Clouds",
+      opacity: 100,
+      params: { ...params, moon: { ...params.moon, directionLayerId: moonId, tint } },
+      type: "clouds",
+    };
+  }
+
+  it("colours a moon with the tint of the Clouds light linked to it", () => {
+    const light = lightFromSky(
+      manifestWith([cloudsLinkedTo("moon-a", "#336699"), moonLayer("moon-a", [0, 0.3, -1])])
+    );
+
+    expect(light?.type).toBe("moon");
+    expect(light?.color.getHexString()).toBe(new THREE.Color("#336699").getHexString());
+  });
+
+  it("falls back to the moon's base colour without a linked light", () => {
+    const moon = moonLayer("moon-a", [0, 0.3, -1]);
+    const light = lightFromSky(manifestWith([moon]));
+    const baseColor = (moon.params as { baseColor: string }).baseColor;
+
+    expect(light?.color.getHexString()).toBe(new THREE.Color(baseColor).getHexString());
   });
 });

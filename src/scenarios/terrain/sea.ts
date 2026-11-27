@@ -13,6 +13,8 @@ import {
   vec3,
 } from "three/tsl";
 
+import { SKY_ENVIRONMENT_ROTATION } from "@/scenarios/sky-environment";
+
 // The open sea around the island, reaching the horizon. Its look comes from the sky: it is a
 // dielectric (Fresnel from three's PBR) reflecting the baked sky env map at full strength, so at
 // grazing angles it turns into the horizon sky and the two meet without a seam, and a moon or sun
@@ -79,6 +81,7 @@ export function createSea(): Sea {
   material.roughnessNode = mix(float(FAR_ROUGHNESS), float(NEAR_ROUGHNESS), nearness);
   // Reflect the sky as it is, not scaled by the scene's "Sky lighting" (which dims terrain IBL).
   material.envMapIntensity = 1;
+  material.envMapRotation.copy(SKY_ENVIRONMENT_ROTATION);
 
   const mesh = new THREE.Mesh(geometry, material);
 

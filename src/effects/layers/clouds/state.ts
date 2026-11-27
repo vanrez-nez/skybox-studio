@@ -51,6 +51,7 @@ export const CLOUDS_LAYER_LIMITS: Record<
   coverage: { min: 0, max: 1, step: 0.01 },
   density: { min: 0, max: 1, step: 0.01 },
   phaseG: { min: 0, max: 0.95, step: 0.01 },
+  backScatter: { min: 0, max: 1, step: 0.01 },
 };
 
 export const CLOUDS_FIELD_LIMITS: Record<

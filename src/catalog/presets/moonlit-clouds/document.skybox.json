@@ -1,0 +1,293 @@
+{
+  "geometry": "box",
+  "layers": [
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "cloudHigh": {
+            "altitude": 0.027,
+            "coverage": 0.69,
+            "density": 0.25,
+            "enabled": true,
+            "featureSize": 0.15,
+            "morphBlend": 0.35,
+            "morphScale": 1.6,
+            "morphSpeed": -0.0002,
+            "phaseG": 0.35,
+            "speed": 9e-05,
+            "backScatter": 0.62
+          },
+          "cloudLow": {
+            "altitude": 0.015,
+            "coverage": 0.52,
+            "density": 0.69,
+            "enabled": true,
+            "featureSize": 0.185,
+            "morphBlend": 0.46,
+            "morphScale": 2.5,
+            "morphSpeed": -0.00012,
+            "phaseG": 0.02,
+            "speed": 0.0001,
+            "backScatter": 0.14
+          },
+          "debugLayers": false,
+          "exposure": 2,
+          "eyeHeight": 0.0015,
+          "field": {
+            "size": 512,
+            "tiles": 6,
+            "octaves": 5,
+            "persistence": 0.5,
+            "seed": 11
+          },
+          "km": 0.0032,
+          "kr": 0.0006,
+          "mieDirectionalG": -0.953,
+          "mistDensity": 0.05,
+          "mistHeight": 0.002,
+          "moon": {
+            "direction": [
+              0.7662322360951909,
+              -0.1387489504564212,
+              0.6274048845170123
+            ],
+            "directionLayerId": "layer-moon-1795734980702-1",
+            "disc": true,
+            "intensity": 2.3,
+            "tint": "#aabdf2"
+          },
+          "motionMode": "static",
+          "samples": 11,
+          "sun": {
+            "direction": [
+              1.1647083184890923e-16,
+              0.30901699437494745,
+              -0.9510565162951535
+            ],
+            "directionLayerId": null,
+            "disc": false,
+            "intensity": 0,
+            "tint": "#ffffff"
+          },
+          "time": 0
+        },
+        "type": "clouds"
+      },
+      "enabled": true,
+      "id": "layer-clouds-1795735112706-1",
+      "locked": false,
+      "name": "Clouds",
+      "opacity": 100
+    },
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "placement": {
+            "angularHeight": 0.09799146525074566,
+            "angularWidth": 0.09799146525074566,
+            "baseAngularHeight": 0.4899573262537283,
+            "baseAngularWidth": 0.4899573262537283,
+            "centerDirection": [
+              -0.004750788302702406,
+              0.3087511846578016,
+              -0.9511309773017107
+            ],
+            "projection": "angular-decal",
+            "rotation": 0,
+            "tangentX": [
+              0.9999875258034645,
+              0,
+              -0.0049948210644057585
+            ],
+            "tangentY": [
+              0.0015421569207890195,
+              0.9511428420444554,
+              0.30874733323484366
+            ]
+          },
+          "resolutionMode": "auto",
+          "photometryModel": "hapke-wac-643",
+          "lightLayerId": null,
+          "phase": 0.5,
+          "sunTilt": 0.12,
+          "bodyRotation": 0,
+          "bodyTilt": 0,
+          "craterFreq": 8,
+          "craterDepth": 0.013,
+          "maria": 0.41,
+          "mariaDepth": 0.003,
+          "regolith": 0.39,
+          "rays": 2.03,
+          "exposure": 0.66,
+          "shadowSoftness": 0.03,
+          "style": "realistic",
+          "cartoonLightIntensity": 1,
+          "cartoonFill": 0,
+          "cartoonNightStrength": 0.3,
+          "cartoonCraters": 44,
+          "cartoonCraterSize": 0.13,
+          "cartoonWobble": 0.34,
+          "cartoonRelief": 0.42,
+          "cartoonForm": 0.5,
+          "cartoonSunLean": 0.35,
+          "cartoonOutline": 0.12,
+          "cartoonSoftness": 0.1,
+          "cartoonShadowSize": 0,
+          "cartoonEdgeGlow": 0,
+          "cartoonCrop": false,
+          "baseColor": "#d3dde3",
+          "mareColor": "#a6b8c2",
+          "nightColor": "#1b2740"
+        },
+        "type": "moon"
+      },
+      "enabled": true,
+      "id": "layer-moon-1795734980702-1",
+      "locked": false,
+      "name": "Moon",
+      "opacity": 100
+    },
+    {
+      "blendMode": "lighten",
+      "effect": {
+        "params": {
+          "amplitude": 0.12,
+          "anchors": [
+            {
+              "id": "zenith",
+              "color": "#1c3d8c",
+              "x": 0.5,
+              "y": 0.12
+            },
+            {
+              "id": "horizon-left",
+              "color": "#061f3f",
+              "x": 0.2446,
+              "y": 0.4166
+            },
+            {
+              "id": "horizon-right",
+              "color": "#1d3242",
+              "x": 0.7562,
+              "y": 0.4031
+            }
+          ],
+          "frequency": 1.2,
+          "mode": "inverse-distance",
+          "power": 2.2,
+          "selectedAnchorId": "horizon-right"
+        },
+        "type": "field-gradient"
+      },
+      "enabled": true,
+      "id": "layer-field-gradient-1795735398825-1",
+      "locked": false,
+      "name": "Field Gradient",
+      "opacity": 15
+    },
+    {
+      "blendMode": "normal",
+      "effect": {
+        "params": {
+          "clip": {
+            "altitudeCenterDeg": 45,
+            "altitudeSpanDeg": 90,
+            "azimuthCenterDeg": 0,
+            "azimuthSpanDeg": 360
+          },
+          "nebula": {
+            "uBaseScale": 10,
+            "uCloudCore": [
+              0.025,
+              0.03,
+              0.07
+            ],
+            "uCloudHighlight": [
+              0.3,
+              0.36,
+              0.72
+            ],
+            "uCloudShadow": [
+              0.004,
+              0.006,
+              0.018
+            ],
+            "uColorWarpAmp": 0.045,
+            "uColorWarpFreq": 2.2,
+            "uContrast": 3,
+            "uCoverage": 0.25,
+            "uDensity": 2,
+            "uLightFocus": 1.55,
+            "uLightIntensity": 0.25,
+            "uLightLining": 1,
+            "uNebulaExposure": 0.1,
+            "uNebulaStrength": 7.4,
+            "uOctaves": 8,
+            "uOpacity": 0.21,
+            "uSeed": 2.4,
+            "uSoftness": 0.596
+          },
+          "nebulaField": {
+            "amplitude": 0.045,
+            "anchors": [
+              {
+                "color": "#243075",
+                "x": 0.5425170527058052,
+                "y": 0.4424628944937785,
+                "id": "starfield-field-0"
+              },
+              {
+                "color": "#2e1438",
+                "x": 0.3605710308118477,
+                "y": 0.38922604819214623,
+                "id": "starfield-field-1"
+              },
+              {
+                "color": "#0d1f47",
+                "x": 0.877526056803331,
+                "y": 0.6516909643982685,
+                "id": "starfield-field-2"
+              },
+              {
+                "color": "#212633",
+                "x": 0.05120819117478348,
+                "y": 0.8068512374606498,
+                "id": "starfield-field-3"
+              }
+            ],
+            "frequency": 2.2,
+            "mode": "inverse-distance",
+            "power": 2,
+            "selectedAnchorId": "starfield-field-0"
+          },
+          "quality": "medium",
+          "stars": {
+            "uBright": 2,
+            "uBrightVar": 1,
+            "uColorVar": 1,
+            "uDensity": 63,
+            "uGlareSize": 4.6,
+            "uGlareStr": 0.8,
+            "uGlareVar": 0.86,
+            "uLargeStarRarity": 0.99,
+            "uSeed": 1,
+            "uSizeVar": 1,
+            "uStarSize": 3.15
+          }
+        },
+        "type": "starfield"
+      },
+      "enabled": true,
+      "id": "layer-starfield-1795734822552-1",
+      "locked": false,
+      "name": "Starfield",
+      "opacity": 100
+    }
+  ],
+  "version": 1,
+  "metadata": {
+    "title": "Moonlit Clouds"
+  }
+}

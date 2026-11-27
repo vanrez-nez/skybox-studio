@@ -12,7 +12,7 @@ import {
 } from "three/tsl";
 
 import type { SceneParams } from "@/scenarios/scene-params";
-import type { SkySummary } from "@/scenarios/sky-environment";
+import { SKY_ENVIRONMENT_ROTATION, type SkySummary } from "@/scenarios/sky-environment";
 
 const SUN_DISTANCE = 1200;
 // Sky-matched fog reads the sky above the horizon for directions below it: the air between the
@@ -120,6 +120,7 @@ export class SceneEnvironment {
     this.#renderer.shadowMap.enabled = true;
     this.#scene.add(this.root);
     this.#scene.environment = this.#environment;
+    this.#scene.environmentRotation.copy(SKY_ENVIRONMENT_ROTATION);
     this.#applyFog();
   }
 
@@ -134,6 +135,7 @@ export class SceneEnvironment {
     this.#scene.fog = null;
     this.#scene.fogNode = null;
     this.#scene.environment = null;
+    this.#scene.environmentRotation.set(0, 0, 0);
   }
 
   // The baked sky, as an already-prefiltered PMREM texture, plus what the lights measure from it.

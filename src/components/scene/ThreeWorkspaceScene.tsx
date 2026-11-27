@@ -1938,6 +1938,7 @@ export function ThreeWorkspaceScene({ mode }: ThreeWorkspaceSceneProps) {
       syncImageTexturesRef.current = null;
       syncEditorLayerStateRef.current = null;
       syncSkyboxRef.current = null;
+      editorSkyboxSync.dispose();
       lookAtAxisDirectionRef.current = null;
       focusLayerRef.current = null;
       resetOrientationRef.current = null;

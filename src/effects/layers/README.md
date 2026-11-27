@@ -43,3 +43,11 @@ continuously-tweaked value. If a drag changed the topology key, `EditorSkyboxSyn
 would fall back to a full `setManifest` rebuild and break live tuning. The
 acceptance test (`src/effects/add-layer-acceptance.test.ts`) asserts a param tweak
 keeps the topology key stable.
+
+Params the runtime turns into a resource bake (a full-sky texture, e.g. the starfield
+nebula) rather than a uniform cost a GPU stall per change. Declare them with
+`runtime.bakedParams` (`key` identifies the baked part, `hold` keeps the applied
+one): `EditorSkyboxSync` keeps every other param live and forwards a baked change
+only once it has held still for a few rendered frames, so a drag never queues a bake
+per tick. Frames, not time — a bake's own stall must not count as the value
+holding still.

@@ -237,6 +237,16 @@ export type EffectLayerAddon<TType extends string = string, TParams = unknown> =
   toManifestParams: (params: TParams) => Extract<SkyboxManifestLayer, { type: TType }>["params"];
   transformCapabilities?: EffectLayerTransformCapabilities<TParams>;
   runtime: {
+    /**
+     * Params the runtime turns into a resource bake (a full-sky texture) rather than a uniform. A
+     * bake stalls the GPU for a few hundred ms, so the editor forwards a change to these only once
+     * it has held still (see EditorSkyboxSync); every other param stays live. `key` identifies the
+     * baked part; `hold` returns `next` with its baked part taken from `applied`.
+     */
+    bakedParams?: {
+      hold: (next: TParams, applied: TParams) => TParams;
+      key: (params: TParams) => string;
+    };
     getTopologyKey: (layer: EffectLayer<TParams>) => unknown;
     updateLayerParams: (
       skybox: Skybox,
@@ -750,6 +760,19 @@ export const starfieldLayerAddon: EffectLayerAddon<"starfield", StarfieldState> 
   serialize: (params) => ({ params: cloneStarfieldState(params), type: "starfield" }),
   toManifestParams: manifestStarfieldParams,
   runtime: {
+    // The nebula equirect is baked (stars are live screen-space glints); clip and quality also
+    // reshape that bake, and clip rebuilds the glint geometry.
+    bakedParams: {
+      hold: (next, applied) => ({
+        ...next,
+        clip: applied.clip,
+        nebula: applied.nebula,
+        nebulaField: applied.nebulaField,
+        quality: applied.quality,
+      }),
+      key: (params) =>
+        JSON.stringify([params.clip, params.nebula, params.nebulaField, params.quality]),
+    },
     getTopologyKey: (layer) => ({
       enabled: layer.enabled,
       id: layer.id,
